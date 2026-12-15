@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -104,5 +105,49 @@ func TestDockerLifecycle(t *testing.T) {
 	}
 	if _, err := d.InspectContainer(ctx, id); err == nil {
 		t.Fatal("container still exists after remove")
+	}
+}
+
+// TestRunOnceAndVolumes checks one-shot containers (exit code, output,
+// user, volumes) and volume removal.
+func TestRunOnceAndVolumes(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	d, err := NewDocker("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Ping(ctx); err != nil {
+		t.Skipf("docker not available: %v", err)
+	}
+	const image = "nginx:1.27-alpine"
+	if err := d.PullImage(ctx, image); err != nil {
+		t.Fatal(err)
+	}
+	vol := fmt.Sprintf("parcel-it-%d", time.Now().UnixNano())
+	t.Cleanup(func() { _ = d.RemoveVolume(context.Background(), vol) })
+
+	res, err := d.RunOnce(ctx, ContainerSpec{
+		Image: image, Volumes: []string{vol + ":/data"},
+		Cmd: []string{"sh", "-c", "echo kept > /data/f && id -u && echo to-stderr >&2 && exit 3"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 3 || !strings.Contains(res.Output, "to-stderr") || !strings.Contains(res.Output, "0\n") {
+		t.Fatalf("res = %+v", res)
+	}
+	res, err = d.RunOnce(ctx, ContainerSpec{
+		Image: image, Volumes: []string{vol + ":/data"}, User: "1234:1234",
+		Cmd: []string{"sh", "-c", "cat /data/f && id -u"},
+	})
+	if err != nil || res.ExitCode != 0 || res.Output != "kept\n1234\n" {
+		t.Fatalf("second run: %+v %v", res, err)
+	}
+	if err := d.RemoveVolume(ctx, vol); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.RemoveVolume(ctx, vol); err != nil {
+		t.Fatalf("removing a missing volume: %v", err)
 	}
 }

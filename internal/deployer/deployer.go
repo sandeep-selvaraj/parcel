@@ -82,6 +82,10 @@ type Deployer struct {
 	// Optional integrations; set before Start.
 	Fetcher  Fetcher
 	Notifier Notifier
+	// LinkedEnv returns KEY=value pairs from linked services (e.g.
+	// DATABASE_URL) for a project's environment. Project env vars with
+	// the same name win.
+	LinkedEnv func(ctx context.Context, projectID, environment string) ([]string, error)
 
 	queue  chan string
 	syncMu sync.Mutex // serializes route syncs
@@ -467,7 +471,7 @@ func (d *Deployer) artifact(ctx context.Context, p store.Project, dep store.Depl
 		if !src.HasArtifact() {
 			return artifact{}, fmt.Errorf("deployment %s's build was cleaned up; it can't be rolled back to", src.ID)
 		}
-		logw.Printf("Rolling back to %s (no rebuild)", src.ID)
+		logw.Printf("Reusing the build of %s (no rebuild)", src.ID)
 		if src.StaticRoot != "" {
 			dst := d.staticPath(dep.ID)
 			if err := copyDir(src.StaticRoot, dst); err != nil {
@@ -639,10 +643,33 @@ func (d *Deployer) containerEnv(ctx context.Context, p store.Project, dep store.
 	if dep.GitRef != "" {
 		env = append(env, "PARCEL_GIT_REF="+dep.GitRef)
 	}
+	if d.LinkedEnv != nil {
+		linked, err := d.LinkedEnv(ctx, p.ID, dep.Environment)
+		if err != nil {
+			return nil, fmt.Errorf("linked services: %w", err)
+		}
+		env = append(env, linked...)
+	}
 	for _, v := range vars { // user values override the defaults above
 		env = append(env, v.Key+"="+v.Value)
 	}
-	return env, nil
+	return dedupeEnv(env), nil
+}
+
+// dedupeEnv keeps the last value for each key, in first-seen order.
+func dedupeEnv(env []string) []string {
+	idx := map[string]int{}
+	var out []string
+	for _, kv := range env {
+		k, _, _ := strings.Cut(kv, "=")
+		if i, ok := idx[k]; ok {
+			out[i] = kv
+			continue
+		}
+		idx[k] = len(out)
+		out = append(out, kv)
+	}
+	return out
 }
 
 var healthClient = &http.Client{
@@ -777,6 +804,40 @@ func (d *Deployer) Rollback(ctx context.Context, targetID string) (store.Deploym
 		ProjectID: target.ProjectID, Environment: target.Environment, PreviewKey: target.PreviewKey,
 		PRNumber: target.PRNumber, SourceKind: store.SourceRollback, RollbackOf: target.ID,
 		GitSHA: target.GitSHA, GitRef: target.GitRef, Repo: target.Repo,
+	})
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	if err := d.Enqueue(dep.ID); err != nil {
+		d.setStatus(ctx, dep.ID, store.StatusFailed, err.Error())
+		return store.Deployment{}, err
+	}
+	return dep, nil
+}
+
+// Redeploy restarts what is live (production, or the preview previewKey)
+// from its existing build, picking up changed env vars and linked
+// services without rebuilding.
+func (d *Deployer) Redeploy(ctx context.Context, projectID, previewKey string) (store.Deployment, error) {
+	env := store.EnvProduction
+	if previewKey != "" {
+		env = store.EnvPreview
+	}
+	live, err := d.store.ActiveIn(ctx, projectID, env, previewKey)
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	if len(live) == 0 {
+		return store.Deployment{}, fmt.Errorf("%w: nothing is live to redeploy; deploy first", store.ErrNotFound)
+	}
+	cur := live[len(live)-1]
+	if !cur.HasArtifact() {
+		return store.Deployment{}, fmt.Errorf("%s's build is gone; deploy again", cur.ID)
+	}
+	dep, err := d.store.CreateDeployment(ctx, store.Deployment{
+		ProjectID: cur.ProjectID, Environment: cur.Environment, PreviewKey: cur.PreviewKey,
+		PRNumber: cur.PRNumber, SourceKind: store.SourceRollback, RollbackOf: cur.ID,
+		GitSHA: cur.GitSHA, GitRef: cur.GitRef, Repo: cur.Repo,
 	})
 	if err != nil {
 		return store.Deployment{}, err

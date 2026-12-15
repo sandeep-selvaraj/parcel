@@ -266,13 +266,26 @@ func (d *Docker) EnsureNetwork(ctx context.Context, name string) error {
 
 // RunContainer creates and starts a container.
 func (d *Docker) RunContainer(ctx context.Context, spec ContainerSpec) (string, error) {
+	id, err := d.create(ctx, spec, "unless-stopped")
+	if err != nil {
+		return "", err
+	}
+	if err := d.doJSON(ctx, http.MethodPost, "/containers/"+id+"/start", nil, nil, nil); err != nil {
+		// Don't leave a created-but-dead container behind.
+		_ = d.RemoveContainer(context.WithoutCancel(ctx), id)
+		return "", fmt.Errorf("start container: %w", err)
+	}
+	return id, nil
+}
+
+func (d *Docker) create(ctx context.Context, spec ContainerSpec, restart string) (string, error) {
 	labels := map[string]string{LabelManaged: "true"}
 	for k, v := range spec.Labels {
 		labels[k] = v
 	}
 
 	hostConfig := map[string]any{
-		"RestartPolicy": map[string]any{"Name": "unless-stopped"},
+		"RestartPolicy": map[string]any{"Name": restart},
 		"Memory":        spec.MemoryBytes,
 		"NanoCpus":      spec.NanoCPUs,
 		"Binds":         spec.Volumes,
@@ -290,7 +303,13 @@ func (d *Docker) RunContainer(ctx context.Context, spec ContainerSpec) (string, 
 		"Labels":     labels,
 		"HostConfig": hostConfig,
 	}
-	if spec.ContainerPort > 0 {
+	if len(spec.Cmd) > 0 {
+		body["Cmd"] = spec.Cmd
+	}
+	if spec.User != "" {
+		body["User"] = spec.User
+	}
+	if spec.ContainerPort > 0 && restart != "no" {
 		port := strconv.Itoa(spec.ContainerPort) + "/tcp"
 		body["ExposedPorts"] = map[string]any{port: struct{}{}}
 		hostConfig["PortBindings"] = map[string]any{
@@ -308,12 +327,68 @@ func (d *Docker) RunContainer(ctx context.Context, spec ContainerSpec) (string, 
 	if err := d.doJSON(ctx, http.MethodPost, "/containers/create", q, body, &created); err != nil {
 		return "", fmt.Errorf("create container: %w", err)
 	}
-	if err := d.doJSON(ctx, http.MethodPost, "/containers/"+created.ID+"/start", nil, nil, nil); err != nil {
-		// Don't leave a created-but-dead container behind.
-		_ = d.RemoveContainer(context.WithoutCancel(ctx), created.ID)
-		return "", fmt.Errorf("start container: %w", err)
-	}
 	return created.ID, nil
+}
+
+// RunOnce runs a container to completion, collects its output and
+// removes it.
+func (d *Docker) RunOnce(ctx context.Context, spec ContainerSpec) (RunResult, error) {
+	id, err := d.create(ctx, spec, "no")
+	if err != nil {
+		return RunResult{}, err
+	}
+	defer d.RemoveContainer(context.WithoutCancel(ctx), id)
+	if err := d.doJSON(ctx, http.MethodPost, "/containers/"+id+"/start", nil, nil, nil); err != nil {
+		return RunResult{}, fmt.Errorf("start container: %w", err)
+	}
+	var waited struct {
+		StatusCode int `json:"StatusCode"`
+		Error      *struct {
+			Message string `json:"Message"`
+		} `json:"Error"`
+	}
+	if err := d.doJSON(ctx, http.MethodPost, "/containers/"+id+"/wait", nil, nil, &waited); err != nil {
+		_ = d.StopContainer(context.WithoutCancel(ctx), id, 1)
+		return RunResult{}, fmt.Errorf("wait for container: %w", err)
+	}
+	if waited.Error != nil && waited.Error.Message != "" {
+		return RunResult{}, fmt.Errorf("wait for container: %s", waited.Error.Message)
+	}
+	res := RunResult{ExitCode: waited.StatusCode}
+	if logs, err := d.ContainerLogs(context.WithoutCancel(ctx), id, false, 0); err == nil {
+		res.Output = tailString(logs, 64<<10)
+		logs.Close()
+	}
+	return res, nil
+}
+
+// tailString reads r and keeps at most the last n bytes.
+func tailString(r io.Reader, n int) string {
+	buf := make([]byte, 0, 4096)
+	chunk := make([]byte, 32<<10)
+	for {
+		k, err := r.Read(chunk)
+		buf = append(buf, chunk[:k]...)
+		if len(buf) > 2*n {
+			buf = append(buf[:0], buf[len(buf)-n:]...)
+		}
+		if err != nil {
+			break
+		}
+	}
+	if len(buf) > n {
+		buf = buf[len(buf)-n:]
+	}
+	return string(buf)
+}
+
+// RemoveVolume deletes a named volume.
+func (d *Docker) RemoveVolume(ctx context.Context, name string) error {
+	err := d.doJSON(ctx, http.MethodDelete, "/volumes/"+url.PathEscape(name), nil, nil, nil)
+	if isNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 type inspectResponse struct {

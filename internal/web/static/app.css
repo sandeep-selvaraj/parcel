@@ -136,3 +136,8 @@ label.field { display: grid; gap: 5px; font-size: 12.5px; color: var(--muted); }
   .hide-sm { display: none; }
 }
 h1.mono { font-size: 19px; }
+.spaced { margin-top: 16px; }
+.row.hint { margin-bottom: 10px; }
+.row.hint input { width: 70px; }
+h2.err { margin-top: 40px; }
+.head .row { gap: 8px; }

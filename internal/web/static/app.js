@@ -128,6 +128,8 @@ const routes = [
   [/^\/$/, projectsPage],
   [/^\/projects\/([^/]+)(?:\/([a-z]+))?$/, projectPage],
   [/^\/deployments\/([^/]+)$/, deploymentPage],
+  [/^\/databases$/, databasesPage],
+  [/^\/databases\/([^/]+)$/, databasePage],
 ];
 
 function go(path, replace = false) {
@@ -170,6 +172,7 @@ function renderNav() {
   if (!localStorage.getItem(TOKEN_KEY) || location.pathname === "/login") return;
   nav.append(
     link("/", "Projects"),
+    link("/databases", "Databases"),
     h("button", {
       class: "link",
       onclick: () => {
@@ -247,6 +250,7 @@ const TABS = [
   ["previews", "Previews"],
   ["domains", "Domains"],
   ["env", "Environment"],
+  ["databases", "Databases"],
   ["settings", "Settings"],
 ];
 
@@ -262,7 +266,21 @@ async function projectPage(signal, name, tab = "deployments") {
     h("div", { class: "head" },
       h("div", {}, h("h1", {}, project.name),
         h("div", { class: "sub" }, live ? ext(live.url) : "No live production deployment")),
-      project.repo_url ? h("span", { class: "pill" }, `github.com/${project.repo_url} · ${project.prod_branch}`) : null,
+      h("div", { class: "row" },
+        project.repo_url ? h("span", { class: "pill" }, `github.com/${project.repo_url} · ${project.prod_branch}`) : null,
+        live ? h("button", {
+          title: "Restart the live build with current env vars and databases (no rebuild)",
+          onclick: async (e) => {
+            e.target.disabled = true;
+            try {
+              const d = await api("POST", `${base}/redeploy`);
+              go(`/deployments/${d.id}`);
+            } catch (ex) {
+              toast(ex.message, true);
+              e.target.disabled = false;
+            }
+          },
+        }, "Redeploy") : null),
     ),
     h("nav", { class: "tabs" },
       TABS.map(([id, label]) => {
@@ -273,7 +291,10 @@ async function projectPage(signal, name, tab = "deployments") {
     ),
     body,
   );
-  const views = { deployments: deploymentsTab, previews: previewsTab, domains: domainsTab, env: envTab, settings: settingsTab };
+  const views = {
+    deployments: deploymentsTab, previews: previewsTab, domains: domainsTab, env: envTab,
+    databases: projectDatabasesTab, settings: settingsTab,
+  };
   const view = views[tab];
   if (!view) return body.append(h("div", { class: "panel empty" }, "Unknown tab."));
   await view(body, project, deps, signal);
@@ -595,6 +616,259 @@ async function deploymentPage(signal, id) {
     if (e.name !== "AbortError") log.append(`\n[log stream ended: ${e.message}]\n`);
   }
   if (!log.textContent) log.textContent = "(no build output)";
+}
+
+// ---------- databases ----------
+
+const KINDS = { postgres: "PostgreSQL", mysql: "MySQL", redis: "Redis" };
+const kb = (n) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
+const dbStatus = (sv) => h("span", { class: "status " + ({ running: "ready", creating: "building", failed: "failed" }[sv.status] || "") }, sv.status);
+const policy = (sv) => (sv.backup_interval_hours ? `every ${sv.backup_interval_hours}h, keep ${sv.backup_keep}` : `manual, keep ${sv.backup_keep}`);
+
+async function projectDatabasesTab(body, project) {
+  const links = await api("GET", `/projects/${encodeURIComponent(project.name)}/services`);
+  body.append(
+    links.length
+      ? h("div", { class: "panel" },
+          h("table", {},
+            h("thead", {}, h("tr", {}, h("th", {}, "Database"), h("th", {}, "Variable"), h("th", {}, "Deployments"))),
+            h("tbody", {}, links.map((l) =>
+              h("tr", {},
+                h("td", {}, link(`/databases/${encodeURIComponent(l.service)}`, l.service), h("span", { class: "sub" }, ` · ${KINDS[l.kind]}`)),
+                h("td", { class: "mono" }, l.env_prefix + (l.kind === "redis" ? "REDIS_URL" : "DATABASE_URL")),
+                h("td", {}, l.scope),
+              ))),
+          ))
+      : h("div", { class: "panel empty" }, "No databases linked. ", link("/databases", "Create or link one"), "."),
+    h("div", { class: "hint" }, "Linked databases are injected as env vars. After linking or unlinking, press Redeploy."),
+  );
+}
+
+async function databasesPage(signal) {
+  document.title = "Databases · Parcel";
+  const svs = await api("GET", "/services");
+  if (signal.aborted) return;
+  const name = h("input", { placeholder: "name, e.g. main", required: true, pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?", size: 18 });
+  const kind = h("select", {}, Object.entries(KINDS).map(([k, label]) => h("option", { value: k }, label)));
+  const version = h("input", { placeholder: "version (optional)", size: 16 });
+  mount(
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Databases"),
+      h("div", { class: "sub" }, "Managed Postgres, MySQL and Redis with scheduled backups"))),
+    h("form", {
+      class: "row panel pad",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        const body = { name: name.value, kind: kind.value };
+        if (version.value) body.version = version.value;
+        try {
+          const sv = await api("POST", "/services", body);
+          toast(`Creating ${sv.name}…`);
+          go(`/databases/${encodeURIComponent(sv.name)}`);
+        } catch (ex) {
+          toast(ex.message, true);
+        }
+      },
+    }, name, kind, version, h("button", { class: "primary", type: "submit" }, "Create database")),
+    svs.length
+      ? h("div", { class: "grid spaced" },
+          svs.map((sv) => {
+            const c = link(`/databases/${encodeURIComponent(sv.name)}`,
+              h("div", { class: "name" }, sv.name),
+              h("div", { class: "sub mono" }, `${KINDS[sv.kind]} ${sv.version}`),
+              h("div", { class: "meta" },
+                dbStatus(sv),
+                h("span", {}, sv.links.length ? `used by ${sv.links.map((l) => l.project).join(", ")}` : "not linked"),
+                h("span", {}, `backups ${policy(sv)}`)));
+            c.classList.add("panel", "card");
+            return c;
+          }))
+      : h("div", { class: "hint" }, "No databases yet."),
+  );
+  if (svs.some((sv) => sv.status === "creating")) setTimeout(() => !signal.aborted && render(), 2500);
+}
+
+async function databasePage(signal, name) {
+  document.title = `${name} · Parcel`;
+  const base = `/services/${encodeURIComponent(name)}`;
+  const [sv, backups, projects] = await Promise.all([api("GET", base), api("GET", `${base}/backups`), api("GET", "/projects")]);
+  if (signal.aborted) return;
+
+  const act = (fn, ok) => async (e) => {
+    const b = e.target;
+    b.disabled = true;
+    try {
+      await fn();
+      if (ok) toast(ok);
+      render();
+    } catch (ex) {
+      toast(ex.message, true);
+      b.disabled = false;
+    }
+  };
+
+  // Connection details, password hidden until asked for.
+  const urlSlot = h("code", {}, `${sv.host}:${sv.port}`);
+  const reveal = h("button", {
+    class: "link",
+    onclick: async () => {
+      try {
+        const c = await api("GET", `${base}/credentials`);
+        urlSlot.textContent = c.url;
+        reveal.remove();
+      } catch (ex) {
+        toast(ex.message, true);
+      }
+    },
+  }, "Show connection URL");
+
+  const linkProject = h("select", {}, projects.map((p) => h("option", { value: p.name }, p.name)));
+  const linkPrefix = h("input", { placeholder: "prefix (optional)", pattern: "([A-Z][A-Z0-9_]*_)?", size: 16 });
+  const linkScope = h("select", {}, ["all", "production", "preview"].map((x) => h("option", { value: x }, x)));
+  const every = h("input", { type: "number", min: 0, value: sv.backup_interval_hours, size: 4 });
+  const keep = h("input", { type: "number", min: 1, value: sv.backup_keep, size: 4 });
+
+  const download = async (b) => {
+    try {
+      const res = await fetch(`/api/v1${base}/backups/${b.id}/download`, {
+        headers: { Authorization: "Bearer " + localStorage.getItem(TOKEN_KEY) },
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      const fname = (res.headers.get("Content-Disposition") || "").match(/filename="([A-Za-z0-9._-]+)"/)?.[1] || `${b.id}.backup`;
+      const a = h("a", { download: fname });
+      a.href = URL.createObjectURL(await res.blob());
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    } catch (ex) {
+      toast(ex.message, true);
+    }
+  };
+
+  mount(
+    h("div", { class: "crumbs" }, link("/databases", "Databases"), " / ", sv.name),
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, sv.name), h("div", { class: "sub" }, `${KINDS[sv.kind]} ${sv.version}`)),
+      h("div", { class: "row" },
+        sv.status === "failed" ? h("button", { onclick: act(() => api("POST", `${base}/retry`), "Starting again…") }, "Retry") : null,
+        sv.status === "running" ? h("button", { class: "primary", onclick: act(() => api("POST", `${base}/backups`), "Backup started") }, "Back up now") : null),
+    ),
+    h("div", { class: "panel pad" },
+      h("dl", { class: "kv" },
+        h("dt", {}, "Status"), h("dd", {}, dbStatus(sv), sv.error ? h("div", { class: "err" }, sv.error) : null),
+        h("dt", {}, "Address"), h("dd", {}, urlSlot, " ", reveal),
+        h("dt", {}, "Apps get"), h("dd", { class: "mono" }, sv.env_var),
+        h("dt", {}, "Created"), h("dd", {}, new Date(sv.created_at).toLocaleString()),
+      ),
+    ),
+
+    h("h2", {}, "Linked projects"),
+    h("div", { class: "panel" },
+      h("table", {},
+        h("tbody", {},
+          sv.links.map((l) => h("tr", {},
+            h("td", {}, link(`/projects/${encodeURIComponent(l.project)}`, l.project)),
+            h("td", { class: "mono" }, l.env_prefix + sv.env_var),
+            h("td", {}, l.scope),
+            h("td", { class: "actions" }, h("button", {
+              class: "danger",
+              onclick: (e) => confirm(`Unlink ${sv.name} from ${l.project}? It keeps working until the next deploy.`) &&
+                act(() => api("DELETE", `${base}/links/${encodeURIComponent(l.project)}`), `Unlinked. Redeploy ${l.project} to apply.`)(e),
+            }, "Unlink")))),
+          h("tr", {}, h("td", { colspan: 4 },
+            h("form", {
+              class: "row",
+              onsubmit: async (e) => {
+                e.preventDefault();
+                try {
+                  await api("POST", `${base}/links`, { project: linkProject.value, env_prefix: linkPrefix.value, scope: linkScope.value });
+                  toast(`Linked. Redeploy ${linkProject.value} to apply.`);
+                  render();
+                } catch (ex) {
+                  toast(ex.message, true);
+                }
+              },
+            }, linkProject, linkPrefix, linkScope, h("button", { type: "submit", disabled: !projects.length }, "Link project")))),
+        ),
+      ),
+    ),
+
+    h("h2", {}, "Backups"),
+    h("form", {
+      class: "row hint",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        try {
+          await api("PATCH", base, { backup_interval_hours: Number(every.value), backup_keep: Number(keep.value) });
+          toast("Backup schedule saved");
+        } catch (ex) {
+          toast(ex.message, true);
+        }
+      },
+    }, "Every", every, "hours (0 = manual only), keep", keep, h("button", { type: "submit" }, "Save")),
+    backups.length
+      ? h("div", { class: "panel" },
+          h("table", {},
+            h("thead", {}, h("tr", {}, h("th", {}, "Backup"), h("th", {}, "Status"), h("th", { class: "hide-sm" }, "Trigger"),
+              h("th", {}, "Created"), h("th", { class: "hide-sm" }, "Size"), h("th"))),
+            h("tbody", {}, backups.map((b) => h("tr", {},
+              h("td", { class: "mono" }, b.id),
+              h("td", {}, h("span", { class: "status " + (b.status === "done" ? "ready" : b.status === "running" ? "building" : "failed") }, b.status),
+                b.error ? h("div", { class: "sub" }, b.error) : null),
+              h("td", { class: "hide-sm" }, b.trigger),
+              h("td", { class: "sub" }, ago(b.created_at)),
+              h("td", { class: "hide-sm" }, b.status === "done" ? `${kb(b.size_bytes)}${b.remote_key ? " · offsite" : ""}` : ""),
+              h("td", { class: "actions" },
+                b.status === "done" ? [
+                  h("button", { class: "link", onclick: () => download(b) }, "Download"), "  ",
+                  h("button", {
+                    onclick: async (e) => {
+                      const typed = prompt(`Restore ${sv.name} from ${b.id}?\n\nThis replaces the current data. A safety backup is taken first.\nType the database name to confirm:`);
+                      if (typed !== sv.name) return;
+                      e.target.disabled = true;
+                      toast("Restoring…");
+                      try {
+                        const r = await api("POST", `${base}/backups/${b.id}/restore`);
+                        toast(`Restored. Previous data saved as ${r.safety_backup.id}`);
+                        render();
+                      } catch (ex) {
+                        toast(ex.message, true);
+                        render();
+                      }
+                    },
+                  }, "Restore"), "  ",
+                ] : null,
+                b.status !== "running" ? h("button", {
+                  class: "danger",
+                  onclick: (e) => confirm(`Delete backup ${b.id}? This removes the file (and its offsite copy).`) &&
+                    act(() => api("DELETE", `${base}/backups/${b.id}`), "Backup deleted")(e),
+                }, "Delete") : null,
+              ),
+            ))),
+          ))
+      : h("div", { class: "panel empty" }, "No backups yet."),
+
+    h("h2", { class: "err" }, "Danger zone"),
+    h("div", { class: "panel pad row" },
+      h("span", { class: "sub" }, "Deleting removes the container, all data and all backups, including offsite copies."),
+      h("button", {
+        class: "danger",
+        onclick: async (e) => {
+          const typed = prompt(`Permanently delete ${sv.name}, its data and every backup?\nType the database name to confirm:`);
+          if (typed !== sv.name) return;
+          e.target.disabled = true;
+          try {
+            await api("DELETE", `${base}?force=true`);
+            toast(`Deleted ${sv.name}`);
+            go("/databases");
+          } catch (ex) {
+            toast(ex.message, true);
+            e.target.disabled = false;
+          }
+        },
+      }, "Delete database")),
+  );
+  if (sv.status === "creating" || backups.some((b) => b.status === "running")) {
+    setTimeout(() => !signal.aborted && render(), 2500);
+  }
 }
 
 render();

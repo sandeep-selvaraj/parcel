@@ -28,7 +28,9 @@ import (
 	"github.com/parcelhq/parcel/internal/logstream"
 	"github.com/parcelhq/parcel/internal/router"
 	"github.com/parcelhq/parcel/internal/runtime"
+	"github.com/parcelhq/parcel/internal/s3"
 	"github.com/parcelhq/parcel/internal/secrets"
+	"github.com/parcelhq/parcel/internal/services"
 	"github.com/parcelhq/parcel/internal/store"
 	"github.com/parcelhq/parcel/internal/version"
 	"github.com/parcelhq/parcel/internal/web"
@@ -108,7 +110,7 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	for _, dir := range []string{cfg.DataDir, cfg.LogDir(), cfg.SourceDir(), cfg.BuildDir()} {
+	for _, dir := range []string{cfg.DataDir, cfg.LogDir(), cfg.SourceDir(), cfg.BuildDir(), cfg.BackupDir()} {
 		if err := os.MkdirAll(dir, 0o750); err != nil {
 			return fmt.Errorf("create %s: %w", dir, err)
 		}
@@ -191,6 +193,28 @@ func run(log *slog.Logger) error {
 		log.Info("GitHub App enabled", "app_id", cfg.GitHubAppID)
 	}
 
+	svcs := &services.Manager{
+		Store: st, Box: box, RT: docker, Network: appNetwork, BackupDir: cfg.BackupDir(), Log: log,
+	}
+	if cfg.S3Enabled() {
+		remote := &s3.Client{
+			Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
+			AccessKey: cfg.S3AccessKey, SecretKey: cfg.S3SecretKey, PathStyle: cfg.S3PathStyle,
+		}
+		svcs.Remote, svcs.RemotePrefix = remote, cfg.S3Prefix
+		checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		if err := remote.Check(checkCtx, cfg.S3Prefix); err != nil {
+			log.Warn("offsite backup storage check failed; backups stay local until it works", "err", err)
+		} else {
+			log.Info("offsite backups enabled", "endpoint", cfg.S3Endpoint, "bucket", cfg.S3Bucket)
+		}
+		cancel()
+	}
+	dep.LinkedEnv = svcs.LinkedEnv
+	if err := svcs.Reconcile(ctx); err != nil {
+		log.Error("reconcile services", "err", err)
+	}
+
 	watcher := &domains.Watcher{
 		Store: st,
 		Verifier: &domains.Verifier{
@@ -208,6 +232,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	go watcher.Run(workerCtx)
+	go svcs.RunScheduler(workerCtx, time.Minute)
 
 	ipStrings := make([]string, len(publicIPs))
 	for i, ip := range publicIPs {
@@ -224,6 +249,7 @@ func run(log *slog.Logger) error {
 			},
 			Store: st, Box: box, Deployer: dep, Logs: logs, Runtime: docker,
 			Domains: watcher, PublicIPs: ipStrings, GitHubWebhook: webhook, UI: web.Handler(),
+			Services:  svcs,
 			SourceDir: cfg.SourceDir(), Log: log,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -253,5 +279,6 @@ func run(log *slog.Logger) error {
 	// In-flight builds are cancelled; they're marked failed on next start.
 	stopWorkers()
 	dep.Wait()
+	svcs.Wait()
 	return err
 }

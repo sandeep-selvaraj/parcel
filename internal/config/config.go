@@ -61,6 +61,21 @@ type Config struct {
 	GitHubWebhookSecret  string
 	// GitHubAPI is the REST API base URL (for GitHub Enterprise Server).
 	GitHubAPI string
+
+	// Offsite copies of database backups in S3-compatible storage
+	// (enabled when endpoint, bucket and both keys are set).
+	S3Endpoint  string
+	S3Region    string
+	S3Bucket    string
+	S3AccessKey string
+	S3SecretKey string
+	S3Prefix    string
+	S3PathStyle bool
+}
+
+// S3Enabled reports whether offsite backups are configured.
+func (c Config) S3Enabled() bool {
+	return c.S3Endpoint != "" && c.S3Bucket != "" && c.S3AccessKey != "" && c.S3SecretKey != ""
 }
 
 // GitHubEnabled reports whether the GitHub App is configured.
@@ -82,6 +97,9 @@ func Defaults() Config {
 		BuildConcurrency: 1,
 		StaticDir:        "/var/lib/parcel-static",
 		KeepDeployments:  5,
+		S3Region:         "us-east-1",
+		S3Prefix:         "parcel",
+		S3PathStyle:      true,
 	}
 }
 
@@ -130,6 +148,21 @@ func load(getenv func(string) string) (Config, error) {
 	set(&c.GitHubPrivateKeyFile, "PARCEL_GITHUB_PRIVATE_KEY_FILE")
 	set(&c.GitHubWebhookSecret, "PARCEL_GITHUB_WEBHOOK_SECRET")
 	set(&c.GitHubAPI, "PARCEL_GITHUB_API")
+	set(&c.S3Endpoint, "PARCEL_BACKUP_S3_ENDPOINT")
+	set(&c.S3Region, "PARCEL_BACKUP_S3_REGION")
+	set(&c.S3Bucket, "PARCEL_BACKUP_S3_BUCKET")
+	set(&c.S3AccessKey, "PARCEL_BACKUP_S3_ACCESS_KEY_ID")
+	set(&c.S3SecretKey, "PARCEL_BACKUP_S3_SECRET_ACCESS_KEY")
+	set(&c.S3Prefix, "PARCEL_BACKUP_S3_PREFIX")
+	switch v := getenv("PARCEL_BACKUP_S3_PATH_STYLE"); v {
+	case "":
+	case "1", "true":
+		c.S3PathStyle = true
+	case "0", "false":
+		c.S3PathStyle = false
+	default:
+		return Config{}, fmt.Errorf("PARCEL_BACKUP_S3_PATH_STYLE must be true or false, got %q", v)
+	}
 	if err != nil {
 		return Config{}, err
 	}
@@ -150,12 +183,20 @@ func load(getenv func(string) string) (Config, error) {
 			c.DashboardURL += ":" + strconv.Itoa(port)
 		}
 	}
-	if v := getenv("PARCEL_GITHUB_WEBHOOK_SECRET_FILE"); v != "" && c.GitHubWebhookSecret == "" {
-		b, rerr := os.ReadFile(v)
-		if rerr != nil {
-			return Config{}, fmt.Errorf("read PARCEL_GITHUB_WEBHOOK_SECRET_FILE: %w", rerr)
+	for _, sf := range []struct {
+		dst *string
+		env string
+	}{
+		{&c.GitHubWebhookSecret, "PARCEL_GITHUB_WEBHOOK_SECRET_FILE"},
+		{&c.S3SecretKey, "PARCEL_BACKUP_S3_SECRET_ACCESS_KEY_FILE"},
+	} {
+		if v := getenv(sf.env); v != "" && *sf.dst == "" {
+			b, rerr := os.ReadFile(v)
+			if rerr != nil {
+				return Config{}, fmt.Errorf("read %s: %w", sf.env, rerr)
+			}
+			*sf.dst = strings.TrimSpace(string(b))
 		}
-		c.GitHubWebhookSecret = strings.TrimSpace(string(b))
 	}
 
 	for _, p := range []*string{&c.DataDir, &c.MasterKeyFile, &c.StaticDir} {
@@ -178,6 +219,9 @@ func (c Config) LogDir() string { return filepath.Join(c.DataDir, "logs") }
 
 // SourceDir holds uploaded source tarballs awaiting build.
 func (c Config) SourceDir() string { return filepath.Join(c.DataDir, "sources") }
+
+// BackupDir holds database backups, one directory per service.
+func (c Config) BackupDir() string { return filepath.Join(c.DataDir, "backups") }
 
 // BuildDir holds extracted sources while a build runs.
 func (c Config) BuildDir() string { return filepath.Join(c.DataDir, "builds") }

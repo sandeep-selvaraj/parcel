@@ -242,6 +242,7 @@ func (r *fakeRouter) current() []router.Route {
 // ---- harness ----
 
 type harness struct {
+	box       *secrets.Box
 	t         *testing.T
 	ctx       context.Context
 	d         *Deployer
@@ -265,7 +266,8 @@ func newHarness(t *testing.T) *harness {
 	box, _ := secrets.New(make([]byte, secrets.KeySize))
 	logs, _ := logstream.New(filepath.Join(dir, "logs"))
 	h := &harness{
-		t: t, ctx: ctx, st: st, rt: newFakeRuntime(),
+		box: box,
+		t:   t, ctx: ctx, st: st, rt: newFakeRuntime(),
 		b: &fakeBuilder{strategy: builder.StrategyDockerfile}, r: &fakeRouter{},
 		logs: logs, srcDir: filepath.Join(dir, "sources"), staticDir: filepath.Join(dir, "static"),
 	}
@@ -503,5 +505,18 @@ func TestStartFailsInterruptedDeployments(t *testing.T) {
 	got, _ := h.st.GetDeployment(h.ctx, dep.ID)
 	if got.Status != store.StatusFailed || !strings.Contains(got.Error, "restarted") {
 		t.Fatalf("interrupted deployment = %s: %s", got.Status, got.Error)
+	}
+}
+
+func (f *fakeRuntime) RunOnce(context.Context, runtime.ContainerSpec) (runtime.RunResult, error) {
+	return runtime.RunResult{}, nil
+}
+
+func (f *fakeRuntime) RemoveVolume(context.Context, string) error { return nil }
+
+func TestDedupeEnvLastWins(t *testing.T) {
+	got := dedupeEnv([]string{"A=1", "B=2", "A=3", "C=x=y"})
+	if strings.Join(got, ",") != "A=3,B=2,C=x=y" {
+		t.Fatalf("got %v", got)
 	}
 }

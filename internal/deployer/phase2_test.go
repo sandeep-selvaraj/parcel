@@ -1,6 +1,7 @@
 package deployer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -257,4 +258,42 @@ func TestGitDeploymentFetchesAndNotifies(t *testing.T) {
 		t.Fatalf("fetch failure = %s: %s", dep.Status, dep.Error)
 	}
 	n.waitFor(t, store.StatusBuilding, store.StatusFailed)
+}
+
+func TestRedeployPicksUpLinkedEnvWithoutRebuild(t *testing.T) {
+	h := newHarness(t)
+	p := h.project("web")
+	url := "postgres://first"
+	h.d.LinkedEnv = func(_ context.Context, projectID, env string) ([]string, error) {
+		return []string{"DATABASE_URL=" + url}, nil
+	}
+	if err := h.st.SetEnvVar(h.ctx, h.box, p.ID, store.EnvProduction, "DATABASE_URL", "postgres://override"); err != nil {
+		t.Fatal(err)
+	}
+	a := h.deploy(p)
+	envOf := func() string {
+		h.rt.mu.Lock()
+		defer h.rt.mu.Unlock()
+		return strings.Join(h.rt.specs[len(h.rt.specs)-1].Env, "\n")
+	}
+	if e := envOf(); !strings.Contains(e, "DATABASE_URL=postgres://override") || strings.Count(e, "DATABASE_URL=") != 1 {
+		t.Fatalf("project env var should win over the linked one:\n%s", e)
+	}
+
+	h.st.DeleteEnvVar(h.ctx, p.ID, store.EnvProduction, "DATABASE_URL")
+	builds := len(h.b.strips)
+	dep, err := h.d.Redeploy(h.ctx, p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rd := h.wait(dep.ID)
+	if rd.Status != store.StatusReady || rd.Image != a.Image || len(h.b.strips) != builds {
+		t.Fatalf("redeploy = %+v (rebuilt: %v)", rd, len(h.b.strips) != builds)
+	}
+	if e := envOf(); !strings.Contains(e, "DATABASE_URL=postgres://first") {
+		t.Fatalf("linked env missing after redeploy:\n%s", e)
+	}
+	if _, err := h.d.Redeploy(h.ctx, p.ID, "nope"); err == nil {
+		t.Fatal("redeployed a preview that doesn't exist")
+	}
 }

@@ -82,5 +82,10 @@ jobs:
         run: |
           docker pull -q caddy:2
           docker pull -q node:22-alpine
+          docker pull -q postgres:17-alpine
+          docker pull -q mysql:8.4
+          docker pull -q redis:7-alpine
+      - name: Managed database engines (real Postgres, MySQL, Redis)
+        run: go test -count=1 -tags=integration -timeout 15m ./internal/services
       - name: Run scripts/e2e.sh
         run: scripts/e2e.sh

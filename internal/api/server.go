@@ -26,6 +26,7 @@ type Pinger interface {
 type Deployer interface {
 	Enqueue(id string) error
 	Rollback(ctx context.Context, targetID string) (store.Deployment, error)
+	Redeploy(ctx context.Context, projectID, previewKey string) (store.Deployment, error)
 	TeardownPreview(ctx context.Context, projectID, previewKey string) (int, error)
 	Sync(ctx context.Context) error
 	// Host is the hostname a project (or one of its previews) is served at.
@@ -49,6 +50,8 @@ type Deps struct {
 	Box      store.Sealer
 	Deployer Deployer
 	Domains  DomainChecker
+	// Services manages databases; nil disables the services endpoints.
+	Services ServiceManager
 	// PublicIPs are shown in DNS instructions for custom domains.
 	PublicIPs []string
 	// GitHubWebhook, if set, is served at POST /webhooks/github.
@@ -102,6 +105,22 @@ func (s *Server) Handler() http.Handler {
 	authed("GET /api/v1/deployments/{id}", s.getDeployment)
 	authed("GET /api/v1/deployments/{id}/events", s.deploymentEvents)
 	authed("POST /api/v1/deployments/{id}/rollback", s.rollback)
+	authed("POST /api/v1/projects/{project}/redeploy", s.redeploy)
+	authed("GET /api/v1/projects/{project}/services", s.projectServices)
+	authed("GET /api/v1/services", s.listServices)
+	authed("POST /api/v1/services", s.createService)
+	authed("GET /api/v1/services/{service}", s.getService)
+	authed("PATCH /api/v1/services/{service}", s.updateService)
+	authed("DELETE /api/v1/services/{service}", s.deleteService)
+	authed("POST /api/v1/services/{service}/retry", s.retryService)
+	authed("GET /api/v1/services/{service}/credentials", s.serviceCredentials)
+	authed("POST /api/v1/services/{service}/links", s.linkService)
+	authed("DELETE /api/v1/services/{service}/links/{project}", s.unlinkService)
+	authed("GET /api/v1/services/{service}/backups", s.listBackups)
+	authed("POST /api/v1/services/{service}/backups", s.createBackup)
+	authed("GET /api/v1/services/{service}/backups/{backup}/download", s.downloadBackup)
+	authed("POST /api/v1/services/{service}/backups/{backup}/restore", s.restoreBackup)
+	authed("DELETE /api/v1/services/{service}/backups/{backup}", s.deleteBackup)
 	authed("GET /api/v1/projects/{project}/previews", s.listPreviews)
 	authed("DELETE /api/v1/projects/{project}/previews/{key}", s.deletePreview)
 	authed("GET /api/v1/projects/{project}/domains", s.listDomains)

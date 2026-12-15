@@ -16,6 +16,7 @@ const (
 	LabelManaged    = "dev.parcel.managed"
 	LabelProject    = "dev.parcel.project"
 	LabelDeployment = "dev.parcel.deployment"
+	LabelService    = "dev.parcel.service"
 )
 
 // ErrNotFound is returned when a container or image does not exist.
@@ -41,6 +42,17 @@ type ContainerSpec struct {
 	MemoryBytes int64    // 0 = unlimited
 	NanoCPUs    int64    // 1e9 = one CPU; 0 = unlimited
 	Volumes     []string // "name:/path" or "/host:/path" binds
+
+	Cmd  []string // overrides the image's CMD when set
+	User string   // "uid:gid" to run as; empty uses the image default
+}
+
+// RunResult is the outcome of a one-shot container.
+type RunResult struct {
+	ExitCode int
+	// Output is the container's combined stdout/stderr, truncated to the
+	// last 64 KiB.
+	Output string
 }
 
 // ContainerInfo is the subset of container state parceld cares about.
@@ -75,6 +87,12 @@ type Runtime interface {
 	RemoveImage(ctx context.Context, ref string) error
 	// ImageExposedPorts returns the TCP ports an image declares with EXPOSE.
 	ImageExposedPorts(ctx context.Context, ref string) ([]int, error)
+	// RunOnce runs a container to completion and removes it. Spec ports
+	// are ignored; the container is never restarted.
+	RunOnce(ctx context.Context, spec ContainerSpec) (RunResult, error)
+	// RemoveVolume deletes a named volume. Removing a missing volume is
+	// not an error.
+	RemoveVolume(ctx context.Context, name string) error
 	// ContainerLogs streams a container's combined stdout/stderr as text.
 	// tail <= 0 returns all lines.
 	ContainerLogs(ctx context.Context, id string, follow bool, tail int) (io.ReadCloser, error)

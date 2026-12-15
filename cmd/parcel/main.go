@@ -29,6 +29,7 @@ Usage:
   parcel deploy [dir] [--project name] [--detach] [--preview key | --branch]
   parcel ls [--project name]                      list deployments
   parcel rollback [deployment-id]                 back to the previous (or given) deployment
+  parcel redeploy [--preview key]                 restart the live build with current env and databases
   parcel previews                                 list live previews
   parcel previews rm <key>                        take a preview down
   parcel logs [--project name] [-f] [--tail n]    app output
@@ -47,6 +48,7 @@ Usage:
   parcel domains rm <hostname>
   parcel git connect <owner/repo> [--branch main] deploy on push via the GitHub App
   parcel git disconnect
+  parcel db help                                  managed Postgres, MySQL and Redis
   parcel version
 
 Commands that act on a project use --project, else .parcel/project.json in
@@ -83,6 +85,14 @@ func main() {
 		err = cmdDomains(args)
 	case "git":
 		err = cmdGit(args)
+	case "redeploy":
+		err = cmdRedeploy(args)
+	case "db", "databases", "services":
+		if len(args) > 0 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
+			fmt.Print(dbUsage)
+			return
+		}
+		err = cmdDB(args)
 	case "version", "--version":
 		fmt.Println("parcel", version.Version)
 	case "help", "-h", "--help":

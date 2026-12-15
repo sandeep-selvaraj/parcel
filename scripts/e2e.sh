@@ -6,13 +6,15 @@
 #
 # Needs: Docker with buildx, Go, curl, openssl, python3. Works on Linux and
 # macOS (Docker Desktop/OrbStack with host networking). Uses ports 8080
-# (apps), 7171 (API), 7999 (fake GitHub) and 2019 (Caddy admin), and only
-# touches Docker objects it creates (named parcel-e2e-*, parcel/e2e-*).
+# (apps), 7171 (API), 7999 (fake GitHub), 7998 (fake S3) and 2019 (Caddy
+# admin), and only touches Docker objects it creates (named parcel-e2e-*,
+# parcel-svc-e2e-*, parcel/e2e-*).
 #
 # Options (environment variables):
 #   E2E_KEEP=1      leave everything running afterwards for poking around
 #   E2E_SKIP_DNS=1  skip the custom-domain check (needs public DNS for
 #                   *.localtest.me → 127.0.0.1)
+#   E2E_SKIP_DB=1   skip managed databases (pulls postgres and redis images)
 
 set -euo pipefail
 
@@ -104,6 +106,11 @@ cleanup() {
 	stop_parceld
 	pkill -f "$WORK/bin/parceld" 2>/dev/null || true # backstop: only this run's binary
 	[[ -f "$WORK/fakegh.pid" ]] && kill "$(cat "$WORK/fakegh.pid")" 2>/dev/null || true
+	[[ -f "$WORK/fakes3.pid" ]] && kill "$(cat "$WORK/fakes3.pid")" 2>/dev/null || true
+	ids=$(docker ps -aq --filter name='^/parcel-svc-e2e-' || true)
+	[[ -n "$ids" ]] && docker rm -f $ids >/dev/null 2>&1 || true
+	ids=$(docker volume ls -q --filter name='^parcel-svc-e2e-' || true)
+	[[ -n "$ids" ]] && docker volume rm -f $ids >/dev/null 2>&1 || true
 	docker rm -f "$CADDY" >/dev/null 2>&1 || true
 	local ids
 	ids=$(docker ps -aq --filter name='^/parcel-e2e-' || true)
@@ -137,6 +144,8 @@ export PARCEL_APPS_DOMAIN=localhost PARCEL_API_DOMAIN=parcel.localhost
 export PARCEL_PUBLIC_IPS=127.0.0.1 PARCEL_KEEP_DEPLOYMENTS=2
 export PARCEL_GITHUB_APP_ID=1 PARCEL_GITHUB_PRIVATE_KEY_FILE=$WORK/gh.pem
 export PARCEL_GITHUB_WEBHOOK_SECRET=$HOOK_SECRET PARCEL_GITHUB_API=http://127.0.0.1:7999
+export PARCEL_BACKUP_S3_ENDPOINT=http://127.0.0.1:7998 PARCEL_BACKUP_S3_BUCKET=e2e
+export PARCEL_BACKUP_S3_ACCESS_KEY_ID=e2e-key PARCEL_BACKUP_S3_SECRET_ACCESS_KEY=e2e-secret
 export XDG_CONFIG_HOME=$WORK/cfg PATH=$WORK/bin:\$PATH
 EOF
 # shellcheck source=/dev/null
@@ -152,6 +161,10 @@ python3 -I "$ROOT/scripts/fakegithub.py" "$WORK/gh" >"$WORK/fakegh.log" 2>&1 &
 echo $! >"$WORK/fakegh.pid"
 wait_for 10 curl -s http://127.0.0.1:7999/ -o /dev/null
 ok "fake GitHub API up"
+python3 -I "$ROOT/scripts/fakes3.py" 7998 >"$WORK/fakes3.log" 2>&1 &
+echo $! >"$WORK/fakes3.pid"
+wait_for 10 curl -s http://127.0.0.1:7998/_list -o /dev/null
+ok "fake S3 up"
 
 start_parceld
 TOKEN=$(parceld token create --email e2e@example.com --name e2e 2>/dev/null)
@@ -340,6 +353,98 @@ check "one PR comment, updated in place" \
 check "PR comment links the preview" wait_for 10 bash -c "grep -q 'Ready.*e2e-gh--pr-12.localhost' '$WORK/gh/comments.json'"
 check "PR closed tears the preview down" bash -c "hook pull_request d4 \"\$(pr_payload closed 12 acme/hello)\" | grep -q torn_down"
 check "preview host now 404" code_is e2e-gh--pr-12.localhost / 404
+
+# ---------- databases ----------
+
+if [[ -n "${E2E_SKIP_DB:-}" ]]; then
+	step "Managed databases"
+	echo "  (skipped: E2E_SKIP_DB set)"
+else
+	step "Managed databases: create and link"
+	DBAPP=$WORK/apps/dbapp
+	mkdir -p "$DBAPP"
+	cp "$APP/Dockerfile" "$DBAPP/"
+	# Proves the app container reaches both databases over Parcel's
+	# network: a TCP connect to Postgres, AUTH + PING to Redis.
+	cat >"$DBAPP/server.js" <<'JS'
+const net = require("net"), http = require("http");
+const probe = (u, send) => new Promise((ok) => {
+  if (!u) return ok("missing");
+  const url = new URL(u), s = net.connect(+url.port, url.hostname);
+  let got = "";
+  s.setTimeout(3000, () => { s.destroy(); ok("timeout"); });
+  s.on("error", (e) => ok("error " + e.code));
+  s.on("connect", () => send ? s.write(send(url)) : (s.end(), ok("tcp-ok")));
+  s.on("data", (d) => { got += d; if (got.includes("PONG")) { s.end(); ok(got.replace(/\r\n/g, " ").trim()); } });
+});
+http.createServer(async (q, r) => {
+  const pg = await probe(process.env.DATABASE_URL);
+  const redis = await probe(process.env.CACHE_REDIS_URL,
+    (u) => `AUTH ${decodeURIComponent(u.password)}\r\nPING\r\n`);
+  r.end(`pg=${pg} redis=${redis}\n`);
+}).listen(process.env.PORT || 3000, "0.0.0.0");
+JS
+	parcel projects create e2e-dbapp >/dev/null
+	check "deploy app before any database exists" bash -c "cd '$DBAPP' && parcel deploy --project e2e-dbapp >/dev/null 2>&1"
+	check "app sees no databases yet" body_is e2e-dbapp.localhost / "pg=missing redis=missing"
+	check "create postgres (pulls image, waits until ready)" \
+		bash -c "parcel db create e2e-pg --kind postgres --backup-every 0 --keep 3 >'$WORK/db-create.log' 2>&1"
+	check "create redis" bash -c "parcel db create e2e-cache --kind redis >/dev/null 2>&1"
+	check "databases listed as running" bash -c "[[ \$(parcel db | grep -c ' running ') -ge 2 ]]"
+	check "link postgres to production" bash -c "parcel db link e2e-pg --project e2e-dbapp --scope production >/dev/null"
+	check "link redis with a prefix" bash -c "parcel db link e2e-cache --project e2e-dbapp --prefix CACHE_ >/dev/null"
+	parcel db create e2e-pg2 --kind redis --backup-every 0 >/dev/null 2>&1 || fail "create e2e-pg2"
+	check "two links setting the same variable are refused" \
+		bash -c "! parcel db link e2e-pg2 --project e2e-dbapp --prefix CACHE_ >/dev/null 2>&1"
+	parcel db rm e2e-pg2 --yes >/dev/null 2>&1 || fail "delete e2e-pg2"
+	check "redeploy applies links without rebuilding" \
+		bash -c "parcel redeploy --project e2e-dbapp >'$WORK/redeploy.log' 2>&1 && ! grep -q Building '$WORK/redeploy.log'"
+	check "app reaches postgres and authenticates to redis" body_is e2e-dbapp.localhost / "pg=tcp-ok redis=+OK +PONG"
+	PG_URL=$(parcel db url e2e-pg)
+	PG_PW=${PG_URL#postgres://app:}
+	PG_PW=${PG_PW%%@*}
+	check "generated password is long and encrypted at rest" \
+		bash -c "[[ ${#PG_PW} -ge 24 ]] && ! cat '$WORK'/data/parcel.db* | grep -qa '$PG_PW'"
+
+	psql_run() { docker run --rm --network parcel postgres:17-alpine psql "$PG_URL" -tAc "$1" 2>&1; }
+	notes_is() { [[ "$(psql_run 'SELECT v FROM notes')" == "$1" ]]; }
+
+	step "Managed databases: backup and restore"
+	psql_run "CREATE TABLE notes (v text); INSERT INTO notes VALUES ('before')" >/dev/null
+	check "backup succeeds and is copied offsite" \
+		bash -c "parcel db backup e2e-pg >'$WORK/backup.log' 2>&1 && grep -q 'local + offsite' '$WORK/backup.log'"
+	BACKUP=$(grep -o 'bak_[a-z0-9]*' "$WORK/backup.log" | head -1)
+	check "offsite object exists" bash -c "curl -s http://127.0.0.1:7998/_list | grep -q '/e2e/parcel/e2e-pg/$BACKUP.dump'"
+	check "download is a postgres custom-format dump" \
+		bash -c "cd '$WORK' && parcel db download e2e-pg $BACKUP -o dl.dump >/dev/null && head -c 5 dl.dump | grep -q PGDMP"
+	psql_run "UPDATE notes SET v = 'after'" >/dev/null
+	check "data changed after the backup" notes_is after
+	# Lose the local copy: restore must fetch the offsite one.
+	rm -f "$WORK/data/backups/e2e-pg/$BACKUP.dump"
+	check "restore from the offsite copy" bash -c "parcel db restore e2e-pg $BACKUP --yes >'$WORK/restore.log' 2>&1"
+	check "restored data is back" notes_is before
+	SAFETY=$(grep -o 'bak_[a-z0-9]*' "$WORK/restore.log" | tail -1)
+	check "safety backup of the pre-restore data exists" bash -c "parcel db backups e2e-pg | grep '$SAFETY' | grep -q pre-restore"
+	check "restoring the safety backup undoes the restore" bash -c "parcel db restore e2e-pg $SAFETY --yes >/dev/null 2>&1"
+	check "pre-restore data is back" notes_is after
+	check "restore without confirmation is refused" bash -c "! parcel db restore e2e-pg $BACKUP </dev/null >/dev/null 2>&1"
+	check "redis backup succeeds" bash -c "parcel db backup e2e-cache >/dev/null 2>&1"
+
+	step "Managed databases survive a parceld restart"
+	stop_parceld
+	start_parceld
+	check "app still reaches both databases" body_is e2e-dbapp.localhost / "pg=tcp-ok redis=+OK +PONG"
+	check "databases still running" bash -c "[[ \$(parcel db | grep -c ' running ') -ge 2 ]]"
+
+	step "Managed databases: delete"
+	check "delete refused while linked" bash -c "! parcel db rm e2e-cache --yes >/dev/null 2>&1"
+	check "delete without confirmation is refused" bash -c "! parcel db rm e2e-cache --force </dev/null >/dev/null 2>&1"
+	check "delete with --force --yes" bash -c "parcel db rm e2e-cache --force --yes >/dev/null"
+	check "container and volume are gone" \
+		bash -c "[[ -z \$(docker ps -aq --filter name='^/parcel-svc-e2e-cache\$') && -z \$(docker volume ls -q --filter name='^parcel-svc-e2e-cache-data\$') ]]"
+	check "offsite copies are deleted too" bash -c "! curl -s http://127.0.0.1:7998/_list | grep -q e2e-cache"
+	parcel db rm e2e-pg --force --yes >/dev/null 2>&1 || fail "delete e2e-pg"
+fi
 
 # ---------- dashboard ----------
 

@@ -54,6 +54,13 @@ func (f *fakeEnqueuer) Rollback(_ context.Context, id string) (store.Deployment,
 	return store.Deployment{ID: "dep_rollback", RollbackOf: id, Status: store.StatusQueued}, nil
 }
 
+func (f *fakeEnqueuer) Redeploy(_ context.Context, projectID, key string) (store.Deployment, error) {
+	if key == "missing" {
+		return store.Deployment{}, errors.New("nothing is live to redeploy")
+	}
+	return store.Deployment{ID: "dep_redeploy", ProjectID: projectID, Status: store.StatusQueued}, nil
+}
+
 func (f *fakeEnqueuer) TeardownPreview(_ context.Context, projectID, key string) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -127,7 +134,8 @@ func newEnv(t *testing.T) *env {
 		Checks: map[string]Pinger{"database": st}, Store: st, Box: box, Deployer: enq,
 		Logs: logs, Runtime: fakeRuntime{}, SourceDir: filepath.Join(dir, "sources"),
 		Domains: fakeChecker{st}, PublicIPs: []string{"203.0.113.7"},
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Services: &fakeServices{st: st, box: box, dir: filepath.Join(dir, "backups")},
+		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)

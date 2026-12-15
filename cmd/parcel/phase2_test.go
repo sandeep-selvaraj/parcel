@@ -26,3 +26,13 @@ func TestProjectFlagsOnlySendsSetFlags(t *testing.T) {
 		t.Fatalf("body = %v", b)
 	}
 }
+
+func TestFilenameFromDisposition(t *testing.T) {
+	if got := filenameFrom(`attachment; filename="main-20261215T082333.sql.gz"`, "x"); got != "main-20261215T082333.sql.gz" {
+		t.Fatal(got)
+	}
+	// Never trust a path from the server.
+	if got := filenameFrom(`attachment; filename="../../etc/passwd"`, "fallback"); got != "fallback" {
+		t.Fatal(got)
+	}
+}
