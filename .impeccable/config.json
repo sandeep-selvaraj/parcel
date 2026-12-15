@@ -5,7 +5,9 @@
       ".impeccable/mocks/decision/challenger-guidemap.html",
       ".impeccable/mocks/decision/assigned.html",
       ".impeccable/mocks/decision/pick.html",
-      ".impeccable/mocks/decision/canon.html"
+      ".impeccable/mocks/decision/canon.html",
+      ".impeccable/mocks/logo/options.html",
+      ".impeccable/mocks/logo/final.html"
     ],
     "ignoreValues": []
   }

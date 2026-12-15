@@ -182,8 +182,9 @@ export const SectionTitle = ({ children, actions }: { children: ComponentChildre
 
 export const Hint = ({ children }: { children: ComponentChildren }) => <p class="mt-2.5 max-w-[75ch] text-sm text-mute">{children}</p>;
 
-export const Empty = ({ title, children, action }: { title: string; children?: ComponentChildren; action?: ComponentChildren }) => (
+export const Empty = ({ title, children, action, art }: { title: string; children?: ComponentChildren; action?: ComponentChildren; art?: ComponentChildren }) => (
   <div class="rounded-lg border border-dashed border-line-strong px-6 py-8 text-center">
+    {art}
     <p class="font-bold">{title}</p>
     {children && <p class="mx-auto mt-1 max-w-[60ch] text-sm text-mute">{children}</p>}
     {action && <div class="mt-4 flex justify-center gap-2">{action}</div>}
@@ -379,3 +380,21 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
 }
 
 export { cx };
+
+// BrandMark is Parcelus's head (a taped box with eyes) drawn in
+// currentColor, for the rail and sign-in screen. The full mascot lives in
+// docs/brand/parcelus.svg.
+export const BrandMark = ({ size = 28 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    <g stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <path d="M5 12.5h16V28H5Z" />
+      <path d="M5 12.5 10 7.5h16l-5 5" />
+      <path d="M21 12.5l5-5V23l-5 5" />
+      <circle cx="9.9" cy="19.8" r="2.3" />
+      <circle cx="16.1" cy="19.8" r="2.3" />
+    </g>
+    <path d="M11.6 12.5l5-5h2.6l-5 5ZM11.6 12.5h2.6v3.4h-2.6Z" fill="currentColor" />
+    <circle cx="9.5" cy="20" r="1.1" fill="currentColor" />
+    <circle cx="15.7" cy="20" r="1.1" fill="currentColor" />
+  </svg>
+);

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/brand/parcelus.svg" alt="Parcelus, the Parcel mascot: a classical bust with a cardboard box for a head" width="160"></p>
+
 # Parcel
 
 A self-hosted Vercel alternative: one small Go binary for a Raspberry Pi, a

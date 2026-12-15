@@ -289,6 +289,16 @@ The sheet is flat. Panels, tables, rows and the plate sit on the ground with a 1
 
 Gently rounded and consistent: controls at 8px (md), panels, tables, the plate, logs, toasts and dialogs at 10px (lg), inline code at 6px (sm). Rail links use a 7px pill so they nest inside the rail. The capacity bar is nearly square (2px) so it reads as a measured length, and route waypoints are full circles with a 3px ring. Borders are 1px hairlines; 2px borders mark a choice (selected source card, token reveal) and 3px underlines mark the active tab. Status marks are pure CSS line segments (34px long and 4px thick, 22px by 3px when small), never glyphs or icon fonts.
 
+## Logo and Mascot
+
+Parcel's mascot is **Parcelus**: a classical marble bust whose head is a taped cardboard box, with cartoon eyes and a small smile. It is drawn like an old engraving (hatching and cross-hatching on a ruled grey ground) inside a rounded tile, with Cover Magenta used once, for the tape. The joke is the point: a monument to shipping things. It is an original character; never swap in a real person's likeness.
+
+- **Full mascot** (`docs/brand/parcelus.svg`, served as `/parcelus.svg`): the sign-in panel, the first-run "No apps yet" state, the README. Use it at 96px or larger; below that the engraving turns to noise.
+- **App icon and favicon** (`docs/brand/parcelus-icon.svg`, `web/public/favicon.svg`): the box head alone, white with an ink outline on a magenta tile, tape in magenta. Holds up at 16px.
+- **Line mark** (`BrandMark` in `web/src/app/ui.tsx`): the box head in `currentColor` strokes, for the magenta rail and the sign-in header beside the "Parcel" wordmark in Atkinson Hyperlegible Next 700.
+
+The mascot appears in welcoming, low-stakes moments only. It never decorates errors, the "Needs you" plate or anything about lost data.
+
 ## Components
 
 ### Buttons

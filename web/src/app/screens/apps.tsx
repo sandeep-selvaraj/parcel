@@ -87,6 +87,7 @@ export function AppsList() {
 export const FirstApp = () => (
   <Empty
     title="No apps yet"
+    art={<img src="/parcelus.svg" alt="" width="112" height="112" class="mx-auto mb-4 block rounded-[28px]" />}
     action={
       <LinkButton href="/new" kind="primary">
         Deploy your first app

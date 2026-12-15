@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="pt">
+ <title id="pt">Parcelus: Parcel's mascot, a classical bust with a cardboard box for a head</title>
+ <defs>
+  <pattern id="p-bg" width="3.2" height="10" patternUnits="userSpaceOnUse"><path d="M1.6 0V10" stroke="#bdbdbd" stroke-width=".8"/></pattern>
+  <pattern id="p-h1" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V5" stroke="#2b2b2b" stroke-width=".9"/></pattern>
+  <pattern id="p-h2" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V3" stroke="#222" stroke-width="1.1"/></pattern>
+  <pattern id="p-hx" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V3M0 0H3" stroke="#1d1d1d" stroke-width="1"/></pattern>
+  <pattern id="p-hh" width="6" height="3.4" patternUnits="userSpaceOnUse"><path d="M0 1.7H6" stroke="#2b2b2b" stroke-width=".9"/></pattern>
+  <clipPath id="p-tile"><rect width="240" height="240" rx="58"/></clipPath>
+ </defs>
+ <g clip-path="url(#p-tile)">
+  <rect width="240" height="240" fill="#f3f3f3"/>
+  <rect width="240" height="240" fill="url(#p-bg)"/>
+  <!-- cast shadow behind the bust -->
+  <path d="M176 150c26 12 40 40 40 100h-30Z" fill="url(#p-h1)" opacity=".45"/>
+
+  <!-- plinth -->
+  <path d="M70 226h100v24H70Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.4"/>
+  <path d="M70 226h100v24H70Z" fill="url(#p-hh)"/>
+  <path d="M146 226h24v24h-24Z" fill="url(#p-hx)"/>
+  <path d="M62 218h116v10H62Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.4"/>
+  <path d="M158 218h20v10h-20Z" fill="url(#p-h2)"/>
+
+  <!-- draped shoulders -->
+  <path d="M48 218c0-38 30-62 72-64 42 2 72 26 72 64Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.6"/>
+  <path d="M148 158c28 10 42 34 44 60h-26c-2-24-8-42-18-60Z" fill="url(#p-h2)"/>
+  <path d="M52 206c2-12 6-22 12-30 4 14 4 28 2 42H50Z" fill="url(#p-h1)"/>
+  <path d="M70 176c20 10 44 30 54 42M84 166c18 12 34 30 44 52M104 158c14 18 24 38 30 60M62 192c14 6 26 16 34 26" fill="none" stroke="#1c1c1c" stroke-width="1.8"/>
+  <path d="M138 160c6 16 10 36 12 58" fill="none" stroke="#1c1c1c" stroke-width="1.6"/>
+
+  <!-- neck -->
+  <path d="M104 136h30v24c-9 4-21 4-30 0Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.2"/>
+  <path d="M121 138h13v20c-4 2-9 2-13 1Z" fill="url(#p-h2)"/>
+
+  <!-- box head: front, lid, side -->
+  <path d="M70 64h82v76H70Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M70 64l18-18h82l-18 18Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M70 64l18-18h82l-18 18Z" fill="url(#p-h1)" opacity=".55"/>
+  <path d="M152 64l18-18v76l-18 18Z" fill="url(#p-hx)" stroke="#1c1c1c" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- shading along the front's right edge, and a crease -->
+  <path d="M140 64h12v76h-12Z" fill="url(#p-h1)" opacity=".6"/>
+  <path d="M74 132l14-4" stroke="#1c1c1c" stroke-width="1.2"/>
+  <!-- tape over the lid and down the front -->
+  <path d="M106 64l18-18h11l-18 18Z" fill="#b4155f"/>
+  <path d="M106 64h11v17h-11Z" fill="#b4155f"/>
+
+  <!-- face -->
+  <circle cx="94" cy="98" r="14" fill="#fff" stroke="#111" stroke-width="3.2"/>
+  <circle cx="128" cy="98" r="14" fill="#fff" stroke="#111" stroke-width="3.2"/>
+  <circle cx="91" cy="99" r="5.5" fill="#111"/><circle cx="125" cy="99" r="5.5" fill="#111"/>
+  <circle cx="92.5" cy="97" r="1.6" fill="#fff"/><circle cx="126.5" cy="97" r="1.6" fill="#fff"/>
+  <path d="M98 124c8 7 20 7 28 0" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+ </g>
+</svg>

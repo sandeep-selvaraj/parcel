@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { TOKEN_KEY, navigate } from "../lib";
-import { Button, Field, Input } from "../ui";
+import { BrandMark, Button, Field, Input } from "../ui";
 
 export function Login() {
   const [value, setValue] = useState("");
@@ -19,13 +19,13 @@ export function Login() {
     <div class="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div class="hidden flex-col justify-between bg-mag p-10 text-white lg:flex">
         <span class="flex items-center gap-2.5 text-xl font-bold">
-          <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-            <rect x="2" y="6" width="22" height="17" rx="3" stroke="currentColor" stroke-width="2" />
-            <path d="M2 11h22M13 6v17" stroke="currentColor" stroke-width="2" />
-          </svg>
+          <BrandMark size={32} />
           Parcel
         </span>
-        <p class="max-w-[24ch] text-2xl font-bold leading-snug">Your apps, on your own server, kept running.</p>
+        <div>
+          <img src="/parcelus.svg" alt="Parcelus, Parcel's mascot: a classical bust with a cardboard box for a head" width="200" height="200" class="mb-8 block rounded-[48px] shadow-[0_12px_32px_rgb(40_0_20/0.35)]" />
+          <p class="max-w-[24ch] text-2xl font-bold leading-snug">Your apps, on your own server, kept running.</p>
+        </div>
       </div>
       <main class="flex items-center justify-center px-6 py-12">
         <form onSubmit={submit} class="grid w-full max-w-md gap-5">

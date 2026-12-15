@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Parcel · logo options</title>
+<style>
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:700;src:url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-700-normal.woff2") format("woff2")}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:400;src:url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-400-normal.woff2") format("woff2")}
+:root{--mag:#b4155f;--ink:#1e2430;--mute:#5a6272;--line:#e3e1e6;--sheet:#f7f4f6}
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.45 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:#fff;padding:40px 48px;width:1440px}
+h1{font-size:24px;font-weight:700}
+.lede{color:var(--mute);margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px;margin-top:28px}
+.opt{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.opt header{padding:14px 18px;border-bottom:1px solid var(--line)}
+.opt header b{font-size:17px}
+.opt header p{color:var(--mute);font-size:14px;margin-top:2px}
+.row{display:flex;align-items:center;gap:18px;padding:18px}
+.row+.row{border-top:1px solid var(--line)}
+.tile{color:#fff;flex:none}
+.sizes{display:flex;align-items:flex-end;gap:14px}
+.sizes span{display:block;font-size:11px;color:var(--mute);text-align:center;margin-top:4px}
+.lock{display:flex;align-items:center;gap:10px;font-weight:700;font-size:26px;letter-spacing:-.01em}
+.dark{background:var(--ink);color:#fff}
+.dark .lock{color:#fff}
+.rail{background:var(--mag);color:#fff}
+.mono{color:var(--mag)}
+</style></head><body>
+<h1>Parcel logo options</h1>
+<p class="lede">Four directions from the dashboard's map-sheet world: route lines, waypoints, magenta and ink, Atkinson Hyperlegible Next. Each is shown as an app icon, at favicon sizes, as a lockup, and on dark.</p>
+
+<svg width="0" height="0" style="position:absolute">
+ <defs>
+  <!-- glyphs drawn in currentColor on a 32 grid; --hole fills waypoint rings -->
+  <symbol id="a" viewBox="0 0 32 32"><path d="M7 20.5 9 10l10-3 6.5 7.5-3 9.5Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><circle cx="19" cy="7" r="3.5" fill="var(--hole)" stroke="currentColor" stroke-width="2.6"/></symbol>
+  <symbol id="b" viewBox="0 0 32 32"><path d="M11 21.5V7.5h5.5a6 6 0 0 1 0 12H11" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="25" r="2.7" fill="var(--hole)" stroke="currentColor" stroke-width="2.4"/></symbol>
+  <symbol id="c" viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M6 14.5h20M16 14.5V25" stroke="currentColor" stroke-width="2.5"/><circle cx="16" cy="14.5" r="3.2" fill="var(--hole)" stroke="currentColor" stroke-width="2.5"/></symbol>
+  <symbol id="d" viewBox="0 0 32 32"><path d="M6.5 23h7V11h5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="23" cy="11" r="3.8" fill="var(--hole)" stroke="currentColor" stroke-width="2.6"/></symbol>
+ </defs>
+</svg>
+
+<div class="grid" id="grid"></div>
+
+<template id="t">
+ <section class="opt">
+  <header><b></b><p></p></header>
+  <div class="row">
+   <svg class="tile" width="96" height="96" viewBox="0 0 32 32"><rect width="32" height="32" rx="7.5" fill="#b4155f"/><use style="--hole:#b4155f"/></svg>
+   <div class="sizes">
+    <div><svg width="32" height="32" viewBox="0 0 32 32" class="tile"><rect width="32" height="32" rx="7.5" fill="#b4155f"/><use style="--hole:#b4155f"/></svg><span>32</span></div>
+    <div><svg width="16" height="16" viewBox="0 0 32 32" class="tile"><rect width="32" height="32" rx="7.5" fill="#b4155f"/><use style="--hole:#b4155f"/></svg><span>16</span></div>
+   </div>
+  </div>
+  <div class="row"><div class="lock mono"><svg width="34" height="34" viewBox="0 0 32 32"><use style="--hole:#fff"/></svg><span style="color:var(--ink)">Parcel</span></div></div>
+  <div class="row rail"><div class="lock"><svg width="30" height="30" viewBox="0 0 32 32"><use style="--hole:#b4155f"/></svg>Parcel</div></div>
+  <div class="row dark"><div class="lock"><svg width="34" height="34" viewBox="0 0 32 32" style="color:#e05a95"><use style="--hole:#1e2430"/></svg>Parcel</div></div>
+ </section>
+</template>
+
+<script>
+const opts = [
+ ["a","A · Plot","A parcel of land with a waypoint on its corner. Self-hosting as owning your own plot."],
+ ["b","B · Route P","The letter P drawn as a route that arrives at a waypoint. A monogram."],
+ ["c","C · Tied parcel","The current box, simplified: a lid, one strap, and a waypoint for the knot."],
+ ["d","D · Waypoint","A route that turns once and arrives. The dashboard's signature as the mark."],
+];
+const t = document.getElementById("t"), g = document.getElementById("grid");
+for (const [id, name, why] of opts) {
+ const n = t.content.cloneNode(true);
+ n.querySelector("b").textContent = name;
+ n.querySelector("header p").textContent = why;
+ n.querySelectorAll("use").forEach(u => u.setAttribute("href", "#" + id));
+ g.append(n);
+}
+</script>
+</body></html>

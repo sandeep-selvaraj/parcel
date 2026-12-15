@@ -4,7 +4,7 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { api, appPath, dbPath, navigate, path, signOut, token, whoami, type Me } from "./lib";
 import { useStore } from "./store";
-import { LinkButton, Toasts, cx } from "./ui";
+import { BrandMark, LinkButton, Toasts, cx } from "./ui";
 import { Overview } from "./screens/overview";
 import { AppsList, AppDetail } from "./screens/apps";
 import { NewApp } from "./screens/newapp";
@@ -81,7 +81,7 @@ function Shell({ me, section, title, children }: { me: Me; section: string; titl
     <div class="min-h-dvh lg:grid lg:grid-cols-[232px_minmax(0,1fr)]">
       <nav aria-label="Main" class="flex flex-wrap items-center gap-1 bg-mag px-3 py-2 text-white lg:flex-nowrap lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:px-4 lg:py-5.5">
         <a href="/" class="mr-3 flex shrink-0 items-center gap-2.5 px-2 text-lg font-bold text-white no-underline lg:mr-0 lg:px-2.5 lg:pb-5.5 lg:text-[1.1875rem]">
-          <Logo />
+          <BrandMark />
           Parcel
         </a>
         <div class="order-last flex basis-full flex-wrap gap-0.5 lg:order-none lg:basis-auto lg:flex-col lg:gap-1">
@@ -186,12 +186,6 @@ function Finder() {
   );
 }
 
-const Logo = () => (
-  <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
-    <rect x="2" y="6" width="22" height="17" rx="3" stroke="currentColor" stroke-width="2" />
-    <path d="M2 11h22M13 6v17" stroke="currentColor" stroke-width="2" />
-  </svg>
-);
 
 export function start(el: HTMLElement) {
   render(<App />, el);
