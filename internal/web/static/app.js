@@ -126,6 +126,7 @@ let pageAbort = new AbortController();
 const routes = [
   [/^\/login$/, loginPage],
   [/^\/$/, projectsPage],
+  [/^\/new$/, newProjectPage],
   [/^\/projects\/([^/]+)(?:\/([a-z]+))?$/, projectPage],
   [/^\/deployments\/([^/]+)$/, deploymentPage],
   [/^\/databases$/, databasesPage],
@@ -235,17 +236,179 @@ async function projectsPage(signal) {
         last ? h("span", {}, ago(last.created_at)) : null,
         h("span", {}, p.build_type),
         p.repo_url ? h("span", {}, `${p.repo_url}@${p.prod_branch}`) : null,
+        p.git_url ? h("span", {}, `${repoLabel(p.git_url)}@${p.prod_branch}`) : null,
       ),
     );
   });
   cards.forEach((c) => c.classList.add("panel", "card"));
   mount(
-    h("div", { class: "head" }, h("div", {}, h("h1", {}, "Projects"), h("div", { class: "sub" }, `${projects.length} on this server`))),
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, "Projects"), h("div", { class: "sub" }, `${projects.length} on this server`)),
+      h("a", { href: "/new", "data-link": true, class: "btn primary" }, "New project")),
     projects.length
       ? h("div", { class: "grid" }, cards)
       : h("div", { class: "panel empty" },
-          "No projects yet. From an app's directory run ", h("code", {}, "parcel deploy"), "."),
+          link("/new", "Create a project"), " from a git repository or a Docker image, or run ",
+          h("code", {}, "parcel deploy"), " in an app's directory."),
   );
+}
+
+// repoLabel shortens https://github.com/acme/site.git to github.com/acme/site.
+const repoLabel = (u) => u.replace(/^https?:\/\//, "").replace(/\.git$/, "");
+
+// nameFrom suggests a project name from a repository URL or image reference.
+function nameFrom(src) {
+  let base = src.trim().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/\.git$/, "");
+  base = base.split("/").pop() || "";
+  base = base.split("@")[0].split(":")[0];
+  return base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+}
+
+// parseEnv reads KEY=value lines, skipping blanks and # comments.
+function parseEnv(text) {
+  const vars = [];
+  for (const [i, raw] of text.split("\n").entries()) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const eq = line.indexOf("=");
+    const key = (eq < 0 ? line : line.slice(0, eq)).replace(/^export\s+/, "").trim();
+    if (eq < 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new Error(`Environment line ${i + 1}: use KEY=value`);
+    let value = line.slice(eq + 1).trim();
+    if (value.length > 1 && value[0] === value.at(-1) && (value[0] === '"' || value[0] === "'")) value = value.slice(1, -1);
+    vars.push([key, value]);
+  }
+  return vars;
+}
+
+function newProjectPage() {
+  document.title = "New project · Parcel";
+  let source = sessionStorage.getItem("parcel.newsource") || "git";
+  let nameTouched = false;
+
+  const field = (label, input, hint) => h("label", { class: "field" }, label, input, hint ? h("span", {}, hint) : null);
+  const name = h("input", { name: "name", required: true, pattern: "[a-z0-9]([a-z0-9\\-]*[a-z0-9])?", maxlength: 40, placeholder: "my-app", autocomplete: "off" });
+  const gitURL = h("input", { name: "git_url", type: "url", placeholder: "https://github.com/owner/repo", autocomplete: "off" });
+  const branch = h("input", { name: "branch", value: "main", pattern: "[A-Za-z0-9._\\/\\-]+" });
+  const rootDir = h("input", { name: "root_dir", placeholder: "." });
+  const buildType = h("select", { name: "build_type" },
+    h("option", { value: "auto" }, "Automatic (Dockerfile, else Railpack)"),
+    h("option", { value: "dockerfile" }, "Dockerfile"),
+    h("option", { value: "static" }, "Static site"));
+  const buildCommand = h("input", { name: "build_command", placeholder: "npm run build" });
+  const outputDir = h("input", { name: "output_dir", placeholder: "auto-detect" });
+  const image = h("input", { name: "image", placeholder: "nginx:alpine or ghcr.io/owner/app:tag", autocomplete: "off" });
+  const port = h("input", { name: "port", type: "number", min: 1, max: 65535, placeholder: "auto" });
+  const envText = h("textarea", { name: "env", rows: 4, spellcheck: false, placeholder: "DATABASE_URL=postgres://…\nGREETING=hello" });
+  const progress = h("div", { class: "sub" });
+  const submit = h("button", { class: "primary", type: "submit" }, "Create and deploy");
+
+  const srcInput = () => (source === "git" ? gitURL : image);
+  for (const el of [gitURL, image]) {
+    el.addEventListener("input", () => {
+      if (!nameTouched) name.value = nameFrom(el.value);
+    });
+  }
+  name.addEventListener("input", () => (nameTouched = name.value !== ""));
+
+  const gitFields = h("div", { class: "fields" },
+    field("Repository URL", gitURL, "A public repository on GitHub, GitLab, Codeberg, Gitea…"),
+    field("Branch", branch, "Deployed to production"),
+    field("Root directory", rootDir, "App folder inside the repository"),
+    field("Build", buildType, "Railpack detects Node, Python, Go, PHP and more"),
+  );
+  const staticFields = h("div", { class: "fields" },
+    field("Build command", buildCommand, "Optional; runs before the output is collected"),
+    field("Output directory", outputDir, "e.g. dist, build or public"),
+  );
+  const imageFields = h("div", { class: "fields" },
+    field("Image", image, "Pulled from Docker Hub or any public registry"),
+  );
+  const paintSource = () => {
+    gitFields.hidden = source !== "git";
+    staticFields.hidden = source !== "git" || buildType.value !== "static";
+    imageFields.hidden = source !== "image";
+    gitURL.required = source === "git";
+    image.required = source === "image";
+    port.closest("label").hidden = source === "git" && buildType.value === "static";
+    picker.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.src === source));
+  };
+  buildType.addEventListener("change", paintSource);
+  const picker = h("div", { class: "row rangepick", role: "group", "aria-label": "Deploy from" },
+    [["git", "Git repository"], ["image", "Docker image"]].map(([id, label]) =>
+      h("button", {
+        type: "button", "data-src": id,
+        onclick: () => {
+          source = id;
+          sessionStorage.setItem("parcel.newsource", id);
+          if (!nameTouched) name.value = nameFrom(srcInput().value);
+          paintSource();
+          srcInput().focus();
+        },
+      }, label)));
+
+  const form = h("form", {
+    class: "panel pad stack",
+    onsubmit: async (e) => {
+      e.preventDefault();
+      let vars;
+      try {
+        vars = parseEnv(envText.value);
+      } catch (ex) {
+        return toast(ex.message, true);
+      }
+      const body = { name: name.value.trim() };
+      if (port.value) body.port = Number(port.value);
+      if (source === "git") {
+        Object.assign(body, { git_url: gitURL.value.trim(), prod_branch: branch.value.trim() || "main", build_type: buildType.value });
+        if (rootDir.value.trim()) body.root_dir = rootDir.value.trim();
+        if (buildType.value === "static") Object.assign(body, { build_command: buildCommand.value, output_dir: outputDir.value });
+      } else {
+        Object.assign(body, { build_type: "image", image: image.value.trim() });
+      }
+      submit.disabled = true;
+      let created = false;
+      const pbase = `/projects/${encodeURIComponent(body.name)}`;
+      try {
+        progress.textContent = "Creating project…";
+        await api("POST", "/projects", body);
+        created = true;
+        for (const [i, [k, v]] of vars.entries()) {
+          progress.textContent = `Saving environment variables (${i + 1}/${vars.length})…`;
+          await api("PUT", `${pbase}/env/${encodeURIComponent(k)}?scope=production`, { value: v });
+        }
+        progress.textContent = "Starting the first deploy…";
+        const d = await api("POST", `${pbase}/deployments`);
+        go(`/deployments/${d.id}`);
+      } catch (ex) {
+        submit.disabled = false;
+        progress.textContent = "";
+        if (!created) return toast(ex.message, true);
+        toast(`Project created, but: ${ex.message}`, true);
+        go(`${pbase}/settings`);
+      }
+    },
+  },
+    h("h3", {}, "Deploy from"),
+    picker,
+    gitFields,
+    staticFields,
+    imageFields,
+    h("div", { class: "fields" },
+      field("Project name", name, "Its URL becomes <name>.<apps domain>"),
+      field("Port", port, "The port your app listens on; detected from the image when it exposes one")),
+    h("h3", {}, "Environment variables"),
+    field("One KEY=value per line, for production. Stored encrypted.", envText),
+    h("div", { class: "row" }, submit, progress),
+  );
+  mount(
+    h("div", { class: "crumbs" }, link("/", "Projects"), " / New project"),
+    h("div", { class: "head" }, h("div", {}, h("h1", {}, "New project"),
+      h("div", { class: "sub" }, "Build a public git repository or run a Docker image. From your own machine, ",
+        h("code", {}, "parcel deploy"), " uploads a local folder instead."))),
+    form,
+  );
+  paintSource();
+  srcInput().focus();
 }
 
 const TABS = [
@@ -272,6 +435,21 @@ async function projectPage(signal, name, tab = "deployments") {
         h("div", { class: "sub" }, live ? ext(live.url) : "No live production deployment")),
       h("div", { class: "row" },
         project.repo_url ? h("span", { class: "pill" }, `github.com/${project.repo_url} · ${project.prod_branch}`) : null,
+        project.git_url ? h("span", { class: "pill" }, `${repoLabel(project.git_url)} · ${project.prod_branch}`) : null,
+        project.git_url || project.build_type === "image" ? h("button", {
+          class: live ? "" : "primary",
+          title: project.git_url ? `Clone the latest commit of ${project.prod_branch} and build it` : `Pull ${project.image} again and run it`,
+          onclick: async (e) => {
+            e.target.disabled = true;
+            try {
+              const d = await api("POST", `${base}/deployments`);
+              go(`/deployments/${d.id}`);
+            } catch (ex) {
+              toast(ex.message, true);
+              e.target.disabled = false;
+            }
+          },
+        }, project.git_url ? "Deploy latest" : "Pull and deploy") : null,
         live ? h("button", {
           title: "Restart the live build with current env vars and databases (no rebuild)",
           onclick: async (e) => {
@@ -362,7 +540,7 @@ function describeSource(d) {
   if (d.git_ref) bits.push(d.git_ref);
   if (d.git_sha) bits.push(h("span", { class: "mono" }, short(d.git_sha)));
   if (d.pr_number) bits.push(`PR #${d.pr_number}`);
-  if (!bits.length) bits.push(d.source_kind === "image" ? "image" : "CLI upload");
+  if (!bits.length) bits.push({ image: "image", clone: "git" }[d.source_kind] || "CLI upload");
   return h("span", {}, bits.map((b, i) => [i ? " · " : "", b]));
 }
 
@@ -538,11 +716,13 @@ function settingsTab(body, project) {
         build_command: f.get("build_command"),
         output_dir: f.get("output_dir"),
         repo: f.get("repo"),
+        git_url: f.get("git_url"),
         prod_branch: f.get("prod_branch"),
       };
       try {
         await api("PATCH", `/projects/${encodeURIComponent(project.name)}`, body);
         toast("Saved. Applies to the next deployment.");
+        render();
       } catch (ex) {
         toast(ex.message, true);
       }
@@ -555,7 +735,8 @@ function settingsTab(body, project) {
       field("Root directory", inp("root_dir", project.root_dir, { placeholder: "." }), "App folder inside the source"),
       field("Build command", inp("build_command", project.build_command, { placeholder: "npm run build" }), "Static sites"),
       field("Output directory", inp("output_dir", project.output_dir, { placeholder: "auto-detect" }), "Static sites"),
-      field("GitHub repository", inp("repo", project.repo_url, { placeholder: "owner/repo" }), "Requires the Parcel GitHub App"),
+      field("Git repository URL", inp("git_url", project.git_url, { type: "url", placeholder: "https://github.com/owner/repo" }), "Public repo, cloned on Deploy latest"),
+      field("GitHub App repository", inp("repo", project.repo_url, { placeholder: "owner/repo" }), "Push to deploy; needs the Parcel GitHub App"),
       field("Production branch", inp("prod_branch", project.prod_branch, { required: true })),
     ),
     h("div", { style: null, class: "row" }, h("button", { class: "primary", type: "submit" }, "Save settings")),
@@ -575,9 +756,11 @@ async function deploymentPage(signal, id) {
   const statusSlot = h("dd");
   const urlSlot = h("dd");
   const errSlot = h("div", { class: "err" });
+  const sourceSlot = h("dd");
   const log = h("pre", { class: "log" });
   const paint = () => {
     statusSlot.replaceChildren(status(d.status));
+    sourceSlot.replaceChildren(describeSource(d)); // a clone learns its commit mid-build
     urlSlot.replaceChildren(d.url && d.status === "ready" ? ext(d.url) : h("span", { class: "sub" }, d.url || "—"));
     errSlot.textContent = d.error ? d.error : "";
   };
@@ -589,7 +772,7 @@ async function deploymentPage(signal, id) {
         h("dt", {}, "Status"), statusSlot,
         h("dt", {}, "URL"), urlSlot,
         h("dt", {}, "Environment"), h("dd", {}, d.preview_key ? `preview · ${d.preview_key}` : "production"),
-        h("dt", {}, "Source"), h("dd", {}, describeSource(d)),
+        h("dt", {}, "Source"), sourceSlot,
         d.build_strategy ? [h("dt", {}, "Build"), h("dd", {}, d.build_strategy)] : null,
         h("dt", {}, "Created"), h("dd", {}, new Date(d.created_at).toLocaleString()),
       ),
@@ -652,7 +835,7 @@ async function databasesPage(signal) {
   document.title = "Databases · Parcel";
   const svs = await api("GET", "/services");
   if (signal.aborted) return;
-  const name = h("input", { placeholder: "name, e.g. main", required: true, pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?", size: 18 });
+  const name = h("input", { placeholder: "name, e.g. main", required: true, pattern: "[a-z0-9]([a-z0-9\\-]*[a-z0-9])?", size: 18 });
   const kind = h("select", {}, Object.entries(KINDS).map(([k, label]) => h("option", { value: k }, label)));
   const version = h("input", { placeholder: "version (optional)", size: 16 });
   mount(

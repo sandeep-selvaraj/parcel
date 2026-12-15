@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/parcelhq/parcel/internal/gitclone"
 	"github.com/parcelhq/parcel/internal/store"
 )
 
@@ -44,6 +45,8 @@ type projectRequest struct {
 	// Repo connects a GitHub repository, "owner/name" ("" disconnects).
 	Repo       *string `json:"repo"`
 	ProdBranch *string `json:"prod_branch"`
+	// GitURL deploys from a public git repository by URL ("" clears it).
+	GitURL *string `json:"git_url"`
 }
 
 var repoRE = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`)
@@ -96,6 +99,16 @@ func (req projectRequest) apply(p *store.Project) error {
 			p.GitHubInstallationID = 0 // learned again from the next webhook
 		}
 		p.RepoURL = repo
+	}
+	if req.GitURL != nil {
+		p.GitURL = ""
+		if v := strings.TrimSpace(*req.GitURL); v != "" {
+			u, err := gitclone.ValidURL(v)
+			if err != nil {
+				return err
+			}
+			p.GitURL = u
+		}
 	}
 	if req.ProdBranch != nil {
 		if !branchRE.MatchString(*req.ProdBranch) || strings.Contains(*req.ProdBranch, "..") {
@@ -219,13 +232,21 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	needsSource := p.BuildType != store.BuildImage
 	ct := r.Header.Get("Content-Type")
-	if needsSource && ct != "application/gzip" && ct != "application/x-gzip" {
+	upload := ct == "application/gzip" || ct == "application/x-gzip"
+	kind := store.SourceUpload
+	switch {
+	case p.BuildType == store.BuildImage:
+		kind = store.SourceImage
+	case upload:
+	case p.GitURL != "":
+		kind = store.SourceClone // no upload: clone the project's git URL
+	default:
 		writeError(w, http.StatusUnsupportedMediaType,
-			"upload the source as a gzipped tarball with Content-Type: application/gzip")
+			"upload the source as a gzipped tarball with Content-Type: application/gzip, or set the project's git URL")
 		return
 	}
+	needsSource := kind == store.SourceUpload
 
 	q := r.URL.Query()
 	env, key := store.EnvProduction, q.Get("preview")
@@ -236,13 +257,22 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 		}
 		env = store.EnvPreview
 	}
-	kind := store.SourceUpload
-	if !needsSource {
-		kind = store.SourceImage
+	gitRef := q.Get("git_ref")
+	if kind == store.SourceClone {
+		if gitRef == "" {
+			gitRef = q.Get("branch")
+		}
+		if gitRef == "" {
+			gitRef = p.ProdBranch
+		}
+		if !gitclone.ValidRef(gitRef) {
+			writeError(w, http.StatusBadRequest, "invalid branch")
+			return
+		}
 	}
 	dep, err := s.Store.CreateDeployment(r.Context(), store.Deployment{
 		ProjectID: p.ID, Environment: env, PreviewKey: key, SourceKind: kind,
-		GitSHA: q.Get("git_sha"), GitRef: q.Get("git_ref"),
+		GitSHA: q.Get("git_sha"), GitRef: gitRef,
 	})
 	if err != nil {
 		s.internalError(w, r, err)

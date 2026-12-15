@@ -99,6 +99,20 @@ parcel projects update --build-type static --output-dir dist   # serve a static 
 
 Run `parcel help` for everything.
 
+#### Or from the dashboard
+
+Click **New project** on the dashboard, then pick a source:
+
+- **Git repository**: paste a public repository URL (GitHub, GitLab,
+  Codeberg, Gitea…) and a branch. Parcel clones and builds it on the
+  server, which needs `git` installed. **Deploy latest** on the project
+  page builds the branch's newest commit.
+- **Docker image**: e.g. `nginx:alpine` or `ghcr.io/owner/app:tag`. The
+  port is read from the image when it exposes one.
+
+You can add environment variables in the same form; they're saved before
+the first deploy starts.
+
 ### 5. Add a database
 
 ```bash
@@ -215,6 +229,6 @@ scripts/e2e.sh                                               # full end-to-end r
 
 `scripts/e2e.sh` builds everything, starts Caddy with a fake GitHub, a fake
 S3 and a webhook catcher, and checks deploys, previews, rollbacks, static
-sites, the GitHub App, databases, alerts, roles and the audit log, metrics and
+sites, git-URL deploys, the GitHub App, databases, alerts, roles and the audit log, metrics and
 upkeep. `E2E_KEEP=1` keeps the work directory, `E2E_SKIP_DNS=1` skips the
 custom-domain check, and `E2E_SKIP_DB=1` skips databases.

@@ -112,6 +112,14 @@ install_railpack() {
 	fi
 }
 
+# git clones projects deployed from a git URL.
+install_git() {
+	have git && return 0
+	[ "$PKG" = apt ] || die "install git, then re-run this script."
+	info "Installing git"
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git >/dev/null
+}
+
 install_caddy() {
 	if have caddy; then
 		info "Caddy already installed ($(caddy version 2>/dev/null | cut -d' ' -f1))"
@@ -227,6 +235,7 @@ wait_healthy() {
 main() {
 	detect_platform
 	install_docker
+	install_git
 	install_caddy
 	install_railpack
 	fetch_parceld

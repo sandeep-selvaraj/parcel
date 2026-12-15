@@ -63,6 +63,12 @@ type Fetcher interface {
 	Fetch(ctx context.Context, p store.Project, dep store.Deployment, dst string) error
 }
 
+// Cloner fetches a branch of a public git URL as a gzipped tarball with
+// one top-level folder, returning the commit SHA.
+type Cloner interface {
+	Clone(ctx context.Context, repoURL, ref, dst string) (string, error)
+}
+
 // Notifier is told about status changes (e.g. to update GitHub).
 type Notifier interface {
 	DeploymentChanged(ctx context.Context, p store.Project, dep store.Deployment)
@@ -91,6 +97,7 @@ type Deployer struct {
 
 	// Optional integrations; set before Start.
 	Fetcher  Fetcher
+	Cloner   Cloner
 	Notifier Notifier
 	// LinkedEnv returns KEY=value pairs from linked services (e.g.
 	// DATABASE_URL) for a project's environment. Project env vars with
@@ -512,6 +519,25 @@ func (d *Deployer) artifact(ctx context.Context, p store.Project, dep store.Depl
 		logw.Printf("Fetching %s@%s", dep.Repo, shortSHA(dep.GitSHA))
 		if err := d.Fetcher.Fetch(ctx, p, dep, d.sourcePath(dep.ID)); err != nil {
 			return artifact{}, fmt.Errorf("fetch source: %w", err)
+		}
+		strip = 1
+	}
+	if dep.SourceKind == store.SourceClone {
+		if d.Cloner == nil || p.GitURL == "" {
+			return artifact{}, errors.New("this project has no git URL to clone")
+		}
+		ref := dep.GitRef
+		if ref == "" {
+			ref = p.ProdBranch
+		}
+		logw.Printf("Cloning %s (branch %s)", p.GitURL, ref)
+		sha, err := d.Cloner.Clone(ctx, p.GitURL, ref, d.sourcePath(dep.ID))
+		if err != nil {
+			return artifact{}, fmt.Errorf("clone: %w", err)
+		}
+		logw.Printf("Checked out commit %s", shortSHA(sha))
+		if err := d.store.UpdateDeployment(ctx, dep.ID, store.DeploymentUpdate{GitSHA: &sha}); err != nil {
+			return artifact{}, err
 		}
 		strip = 1
 	}

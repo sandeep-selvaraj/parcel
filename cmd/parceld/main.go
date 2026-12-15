@@ -31,6 +31,7 @@ import (
 	"github.com/parcelhq/parcel/internal/config"
 	"github.com/parcelhq/parcel/internal/deployer"
 	"github.com/parcelhq/parcel/internal/domains"
+	"github.com/parcelhq/parcel/internal/gitclone"
 	"github.com/parcelhq/parcel/internal/github"
 	"github.com/parcelhq/parcel/internal/logstream"
 	"github.com/parcelhq/parcel/internal/router"
@@ -184,6 +185,7 @@ func run(log *slog.Logger) error {
 		APIHost: cfg.APIDomain, APIUpstream: apiUpstream,
 		Concurrency: cfg.BuildConcurrency, StaticDir: cfg.StaticDir, KeepArtifacts: cfg.KeepDeployments,
 	}, st, box, docker, &builder.Docker{DockerHost: cfg.DockerHost}, caddy, logs, log)
+	dep.Cloner = &gitclone.Cloner{}
 
 	notifier := &alerts.Notifier{
 		Store: st, Box: box, DashboardURL: cfg.DashboardURL, Log: log,

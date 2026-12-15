@@ -79,9 +79,12 @@ func notFound(err error) error {
 
 // Project is an app that can be deployed.
 type Project struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	RepoURL       string   `json:"repo_url,omitempty"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	RepoURL string `json:"repo_url,omitempty"`
+	// GitURL is a public git repository cloned for each deploy
+	// (https://host/owner/repo.git), independent of the GitHub App.
+	GitURL        string   `json:"git_url,omitempty"`
 	ProdBranch    string   `json:"prod_branch"`
 	RootDir       string   `json:"root_dir"`
 	BuildType     string   `json:"build_type"`
@@ -99,14 +102,14 @@ type Project struct {
 
 const projectCols = `id, name, COALESCE(repo_url, ''), prod_branch, root_dir, build_type,
 	COALESCE(image, ''), port, cpu_limit, memory_limit_mb, COALESCE(build_command, ''),
-	COALESCE(output_dir, ''), COALESCE(github_installation_id, 0), created_at`
+	COALESCE(output_dir, ''), COALESCE(github_installation_id, 0), created_at, COALESCE(git_url, '')`
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var p Project
 	var cpu sql.NullFloat64
 	var mem sql.NullInt64
 	err := row.Scan(&p.ID, &p.Name, &p.RepoURL, &p.ProdBranch, &p.RootDir, &p.BuildType,
-		&p.Image, &p.Port, &cpu, &mem, &p.BuildCommand, &p.OutputDir, &p.GitHubInstallationID, &p.CreatedAt)
+		&p.Image, &p.Port, &cpu, &mem, &p.BuildCommand, &p.OutputDir, &p.GitHubInstallationID, &p.CreatedAt, &p.GitURL)
 	if cpu.Valid {
 		p.CPULimit = &cpu.Float64
 	}
@@ -137,10 +140,10 @@ func (s *Store) CreateProject(ctx context.Context, p Project) (Project, error) {
 	p.ID = ids.New("prj")
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO projects
 		(id, name, repo_url, prod_branch, root_dir, build_type, image, port, cpu_limit, memory_limit_mb,
-		 build_command, output_dir)
-		VALUES (?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
+		 build_command, output_dir, git_url)
+		VALUES (?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''))`,
 		p.ID, p.Name, p.RepoURL, p.ProdBranch, p.RootDir, p.BuildType, p.Image, p.Port, p.CPULimit, p.MemoryLimitMB,
-		p.BuildCommand, p.OutputDir)
+		p.BuildCommand, p.OutputDir, p.GitURL)
 	if isUniqueErr(err) {
 		return Project{}, fmt.Errorf("project %q: %w", p.Name, ErrConflict)
 	}
@@ -179,9 +182,10 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 func (s *Store) UpdateProjectSettings(ctx context.Context, p Project) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE projects SET build_type = ?, image = NULLIF(?, ''),
 		port = ?, root_dir = ?, cpu_limit = ?, memory_limit_mb = ?, build_command = NULLIF(?, ''),
-		output_dir = NULLIF(?, ''), repo_url = NULLIF(?, ''), prod_branch = ? WHERE id = ?`,
+		output_dir = NULLIF(?, ''), repo_url = NULLIF(?, ''), prod_branch = ?, git_url = NULLIF(?, '')
+		WHERE id = ?`,
 		p.BuildType, p.Image, p.Port, p.RootDir, p.CPULimit, p.MemoryLimitMB, p.BuildCommand,
-		p.OutputDir, p.RepoURL, p.ProdBranch, p.ID)
+		p.OutputDir, p.RepoURL, p.ProdBranch, p.GitURL, p.ID)
 	if err != nil {
 		return err
 	}
@@ -225,6 +229,7 @@ const (
 	SourceUpload   = "upload"   // tarball uploaded by the CLI
 	SourceGit      = "git"      // fetched from GitHub at GitSHA
 	SourceImage    = "image"    // project's prebuilt image
+	SourceClone    = "clone"    // cloned from the project's GitURL at GitRef
 	SourceRollback = "rollback" // reuses RollbackOf's artifact
 )
 
@@ -370,6 +375,7 @@ type DeploymentUpdate struct {
 	BuildStrategy *string
 	Error         *string
 	StaticRoot    *string
+	GitSHA        *string
 	// ArtifactRemoved can only be set (to true).
 	ArtifactRemoved bool
 }
@@ -412,6 +418,9 @@ func (s *Store) UpdateDeployment(ctx context.Context, id string, u DeploymentUpd
 	}
 	if u.StaticRoot != nil {
 		add("static_root", *u.StaticRoot)
+	}
+	if u.GitSHA != nil {
+		add("git_sha", *u.GitSHA)
 	}
 	if u.ArtifactRemoved {
 		add("artifact_removed", 1)

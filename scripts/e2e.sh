@@ -108,6 +108,7 @@ cleanup() {
 	[[ -f "$WORK/fakegh.pid" ]] && kill "$(cat "$WORK/fakegh.pid")" 2>/dev/null || true
 	[[ -f "$WORK/fakes3.pid" ]] && kill "$(cat "$WORK/fakes3.pid")" 2>/dev/null || true
 	[[ -f "$WORK/fakehook.pid" ]] && kill "$(cat "$WORK/fakehook.pid")" 2>/dev/null || true
+	[[ -f "$WORK/gitsrv.pid" ]] && kill "$(cat "$WORK/gitsrv.pid")" 2>/dev/null || true
 	ids=$(docker ps -aq --filter name='^/parcel-svc-e2e-' || true)
 	[[ -n "$ids" ]] && docker rm -f $ids >/dev/null 2>&1 || true
 	ids=$(docker volume ls -q --filter name='^parcel-svc-e2e-' || true)
@@ -127,7 +128,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for tool in docker go curl openssl python3; do
+for tool in docker go curl openssl python3 git; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is required" >&2; exit 1; }
 done
 
@@ -458,6 +459,56 @@ JS
 	check "offsite copies are deleted too" bash -c "! curl -s http://127.0.0.1:7998/_list | grep -q e2e-cache"
 	parcel db rm e2e-pg --force --yes >/dev/null 2>&1 || fail "delete e2e-pg"
 fi
+
+# ---------- deploy from a git URL ----------
+
+step "Deploy from a git URL (no upload)"
+GITREPO=$WORK/gitsrc
+mkdir -p "$GITREPO" "$WORK/gitsrv"
+cat >"$GITREPO/server.js" <<'EOF'
+require("http").createServer((q, r) => r.end("from git " + (process.env.GREETING || "") + "\n")).listen(process.env.PORT || 3000, "0.0.0.0");
+EOF
+printf 'FROM node:22-alpine\nCOPY server.js .\nCMD ["node", "server.js"]\n' >"$GITREPO/Dockerfile"
+gitc() { git -C "$GITREPO" -c user.name=e2e -c user.email=e2e@example.com "$@"; }
+publish() { # serve the repo over plain (dumb) HTTP, like a static file host
+	rm -rf "$WORK/gitsrv/app.git" &&
+		git clone -q --bare "$GITREPO" "$WORK/gitsrv/app.git" &&
+		git -C "$WORK/gitsrv/app.git" update-server-info
+}
+git init -q -b main "$GITREPO" && gitc add . && gitc commit -qm one && publish
+(cd "$WORK/gitsrv" && exec python3 -m http.server 7994 --bind 127.0.0.1) >/dev/null 2>&1 &
+echo $! >"$WORK/gitsrv.pid"
+wait_for 10 curl -sf http://127.0.0.1:7994/app.git/HEAD -o /dev/null
+authd() { curl -s -H "Authorization: Bearer $TOKEN" "$@"; }
+dep_field() { python3 -c "import sys,json; print(json.load(sys.stdin).get('$1') or '')"; }
+git_deploy() { # starts a deploy of e2e-git, waits, prints "status sha7 error"
+	local id st
+	id=$(authd -X POST "http://$API/api/v1/projects/e2e-git/deployments" | dep_field id)
+	[[ -n "$id" ]] || return 1
+	for _ in $(seq 1 120); do
+		st=$(authd "http://$API/api/v1/deployments/$id" | dep_field status)
+		[[ "$st" == ready || "$st" == failed ]] && break
+		sleep 1
+	done
+	authd "http://$API/api/v1/deployments/$id" |
+		python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["status"], (d.get("git_sha") or "")[:7], d.get("error") or "")'
+}
+check "create a project from a git URL" bash -c "curl -sf -H 'Authorization: Bearer $TOKEN' \
+	-d '{\"name\":\"e2e-git\",\"git_url\":\"http://127.0.0.1:7994/app.git\"}' http://$API/api/v1/projects >/dev/null"
+check "set an env var before the first deploy" bash -c "parcel env set GREETING=cloned --project e2e-git >/dev/null"
+out=$(git_deploy)
+check "deploy clones and builds it" test "${out%% *}" = ready
+check "it serves" body_is e2e-git.localhost / "from git cloned"
+check "the deployment records the commit" test "$(echo "$out" | cut -d' ' -f2)" = "$(gitc rev-parse --short=7 HEAD)"
+sed -i.bak 's/from git/from git v2/' "$GITREPO/server.js" && rm -f "$GITREPO/server.js.bak"
+gitc commit -qam two && publish
+out=$(git_deploy)
+check "deploying again picks up the new commit" test "${out%% *}" = ready
+check "the new commit serves" body_is e2e-git.localhost / "from git v2 cloned"
+authd -X PATCH -d '{"git_url":"http://127.0.0.1:7994/nope.git"}' "http://$API/api/v1/projects/e2e-git" >/dev/null
+out=$(git_deploy)
+check "a missing repository fails clearly" bash -c '[[ "$1" == failed*"repository not found"* ]]' _ "$out"
+check "the live version keeps serving" body_is e2e-git.localhost / "from git v2 cloned"
 
 # ---------- operations ----------
 

@@ -351,6 +351,42 @@ func TestImageProjectDeploysWithoutBody(t *testing.T) {
 	}
 }
 
+func TestGitURLProjectClonesWithoutBody(t *testing.T) {
+	e := newEnv(t)
+	for _, bad := range []string{"git@github.com:o/r.git", "https://user:tok@github.com/o/r", "file:///etc"} {
+		e.json("POST", "/api/v1/projects", map[string]any{"name": "bad", "git_url": bad}, 400, nil)
+	}
+	// Without a git URL, a deploy still needs an upload.
+	e.json("POST", "/api/v1/projects", map[string]any{"name": "plain"}, 201, nil)
+	e.json("POST", "/api/v1/projects/plain/deployments", nil, 415, nil)
+
+	var p store.Project
+	e.json("POST", "/api/v1/projects", map[string]any{
+		"name": "site", "git_url": " https://github.com/acme/site.git ", "prod_branch": "trunk",
+	}, 201, &p)
+	if p.GitURL != "https://github.com/acme/site.git" || p.ProdBranch != "trunk" {
+		t.Fatalf("project = %+v", p)
+	}
+	var dep store.Deployment
+	e.json("POST", "/api/v1/projects/site/deployments", nil, 202, &dep)
+	if dep.SourceKind != store.SourceClone || dep.GitRef != "trunk" || len(e.enq.ids) != 1 {
+		t.Fatalf("deployment = %+v (enqueued %v)", dep, e.enq.ids)
+	}
+	e.json("POST", "/api/v1/projects/site/deployments?branch=feature/x", nil, 202, &dep)
+	if dep.GitRef != "feature/x" {
+		t.Fatalf("branch override: %+v", dep)
+	}
+	e.json("POST", "/api/v1/projects/site/deployments?branch=--upload-pack=x", nil, 400, nil)
+
+	// Clearing the URL turns it back into an upload project.
+	var cleared store.Project
+	e.json("PATCH", "/api/v1/projects/site", map[string]any{"git_url": ""}, 200, nil)
+	e.json("GET", "/api/v1/projects/site", nil, 200, &cleared)
+	if cleared.GitURL != "" {
+		t.Fatalf("git_url not cleared: %+v", cleared)
+	}
+}
+
 func TestDeploymentEventsSSE(t *testing.T) {
 	e := newEnv(t)
 	var p store.Project
