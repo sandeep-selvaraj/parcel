@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/builder"
-	"github.com/parcelhq/parcel/internal/logstream"
-	"github.com/parcelhq/parcel/internal/router"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/secrets"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/builder"
+	"github.com/sandeep-selvaraj/parcel/internal/logstream"
+	"github.com/sandeep-selvaraj/parcel/internal/router"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // ---- fakes ----

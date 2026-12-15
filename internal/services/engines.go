@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Database and user names inside every service.

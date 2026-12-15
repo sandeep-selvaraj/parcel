@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/parcelhq/parcel/internal/services"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/services"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // ServiceManager runs databases (implemented by services.Manager).

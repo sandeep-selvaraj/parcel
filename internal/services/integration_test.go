@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/ids"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/secrets"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // TestRealEngines runs each database for real and checks backup and

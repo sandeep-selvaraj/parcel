@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/alerts"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
-	"github.com/parcelhq/parcel/internal/tunnel"
-	"github.com/parcelhq/parcel/internal/update"
-	"github.com/parcelhq/parcel/internal/upkeep"
-	"github.com/parcelhq/parcel/internal/version"
+	"github.com/sandeep-selvaraj/parcel/internal/alerts"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/tunnel"
+	"github.com/sandeep-selvaraj/parcel/internal/update"
+	"github.com/sandeep-selvaraj/parcel/internal/upkeep"
+	"github.com/sandeep-selvaraj/parcel/internal/version"
 )
 
 // TunnelStatus reports the Cloudflare Tunnel's state.

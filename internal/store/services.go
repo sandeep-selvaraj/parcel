@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"regexp"
 
-	"github.com/parcelhq/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
 )
 
 // Service kinds.

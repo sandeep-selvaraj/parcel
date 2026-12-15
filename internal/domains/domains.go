@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Resolver is the subset of net.Resolver used for verification.

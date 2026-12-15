@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/parcelhq/parcel/internal/gitclone"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/gitclone"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // ---- projects ----

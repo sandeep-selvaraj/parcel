@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
 )
 
 // Roles. Owners can do everything; members can't manage users, alert

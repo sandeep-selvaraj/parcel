@@ -26,12 +26,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/builder"
-	"github.com/parcelhq/parcel/internal/ids"
-	"github.com/parcelhq/parcel/internal/logstream"
-	"github.com/parcelhq/parcel/internal/router"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/builder"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/logstream"
+	"github.com/sandeep-selvaraj/parcel/internal/router"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Options configure a Deployer.

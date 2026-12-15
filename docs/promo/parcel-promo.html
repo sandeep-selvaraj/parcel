@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parcel · promo (1920×1080, loops)</title>
+<style>
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:400;src:url("../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-400-normal.woff") format("woff")}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:700 800;src:url("../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-700-normal.woff") format("woff")}
+@font-face{font-family:"Atkinson Hyperlegible Mono";font-weight:500 600;src:url("../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-500-normal.woff") format("woff")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0f1218;overflow:hidden}
+#fit{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:50% 50%}
+#stage{position:absolute;inset:0;overflow:hidden;background:#f6f4ef;color:#1e2430;font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif}
+#camera{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;transform:scale(1) translate(0px,0px);transition:transform 1s cubic-bezier(.65,0,.25,1)}
+
+.scene{position:absolute;inset:0;opacity:0;transition:opacity .6s ease;pointer-events:none}
+.scene.on{opacity:1}
+
+/* title and closing */
+#s1,#s10{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#s1 img{width:520px}
+#s1 p{margin-top:40px;font-size:60px;font-weight:700;letter-spacing:-.01em}
+#s10 img{width:230px}
+#s10 h2{margin-top:44px;font-size:76px;font-weight:800;letter-spacing:-.02em}
+#s10 p{margin-top:22px;font-size:36px;color:#5b6270}
+
+/* terminals: one per scene that needs a shell */
+.term{position:absolute;left:260px;top:200px;width:1400px;height:680px;background:#1e2430;border-radius:20px;padding:64px 80px;color:#f6f4ef;font:500 36px/1.75 "Atkinson Hyperlegible Mono",ui-monospace,monospace;box-shadow:0 30px 80px rgba(30,36,48,.25);overflow:hidden}
+.term .p{color:#8a93a3}
+.term .caret{display:inline-block;width:18px;height:38px;background:#f6f4ef;vertical-align:-8px;animation:blink 1s steps(1) infinite}
+.term .ln{opacity:0;transition:opacity .25s}
+.term .ln.on{opacity:1}
+.term .ok{color:#8fd4a8}
+.term .url{color:#ff8fc4;font-weight:700}
+@keyframes blink{50%{opacity:0}}
+
+/* browser window */
+#browser{left:200px;top:120px;width:1520px;height:840px;background:#fff;border-radius:16px;border:1px solid #d9d6cf;box-shadow:0 30px 80px rgba(30,36,48,.2);overflow:hidden}
+#browser .chrome{position:absolute;left:0;right:0;top:0;height:76px;background:#eeece7;border-bottom:1px solid #d9d6cf;display:flex;align-items:center;gap:22px;padding:0 28px}
+#browser .dots{display:flex;gap:9px}
+#browser .dots i{width:16px;height:16px;border-radius:50%;background:#c9c3cc}
+#browser .url{flex:1;height:44px;border-radius:10px;background:#fff;border:1px solid #d9d6cf;font:500 24px "Atkinson Hyperlegible Mono",ui-monospace,monospace;color:#5b6270;display:flex;align-items:center;padding:0 20px}
+#browser .body{position:absolute;left:0;right:0;top:76px;bottom:0;padding:46px 56px}
+.bbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:36px}
+.bbar h3{font-size:34px;font-weight:800}
+.form{position:absolute;left:56px;top:150px;width:900px;opacity:0;transition:opacity .4s}
+.form.on{opacity:1}
+.form label{display:block;font-size:22px;font-weight:700;color:#5b6270;margin:0 0 10px}
+.field{height:64px;border:1.5px solid #c9c3cc;border-radius:12px;padding:0 20px;font:500 26px "Atkinson Hyperlegible Mono",ui-monospace,monospace;display:flex;align-items:center;margin-bottom:26px;background:#fff;white-space:nowrap;overflow:hidden}
+.field.sel{border-color:#b4155f;box-shadow:0 0 0 4px rgba(180,21,95,.15)}
+.seg{display:flex;gap:14px;margin-bottom:30px}
+.seg span{padding:14px 22px;border-radius:12px;border:1.5px solid #c9c3cc;font-size:24px;font-weight:700;color:#5b6270}
+.seg span.on{border-color:#b4155f;color:#b4155f;background:#fff5f9}
+.card{position:absolute;left:56px;top:150px;width:1408px;opacity:0;transition:opacity .4s;padding:30px 34px;border:1px solid #e3e0d9;border-radius:16px}
+.card.on{opacity:1}
+.card .r{display:flex;align-items:center;gap:26px;font-size:28px}
+.card b{font-size:32px;font-weight:800}
+.card .muted{color:#5b6270;font-size:24px}
+.card .sp{flex:1}
+.pill{font-size:22px;font-weight:700;padding:6px 16px;border-radius:999px;border:1px solid #c9c3cc;color:#5b6270;white-space:nowrap}
+.pill.live{background:#b4155f;border-color:#b4155f;color:#fff}
+.btn{font-size:24px;font-weight:700;padding:16px 26px;border-radius:12px;border:1.5px solid #1e2430;background:#fff;color:#1e2430;white-space:nowrap;display:inline-block}
+.btn.primary{background:#b4155f;border-color:#b4155f;color:#fff}
+
+/* app window (dashboard) */
+#app{left:240px;top:130px;width:1440px;height:820px;background:#fff;border:1px solid #d9d6cf;border-radius:18px;box-shadow:0 30px 80px rgba(30,36,48,.18);overflow:hidden}
+#app .rail{position:absolute;left:0;top:0;bottom:0;width:84px;background:#b4155f}
+#app .rail i{position:absolute;left:22px;top:26px;width:40px;height:40px;border-radius:10px;background:#fff}
+#app .top{position:absolute;left:84px;right:0;top:0;height:92px;border-bottom:1px solid #e3e0d9;display:flex;align-items:center;justify-content:space-between;padding:0 40px}
+#app .top h3{font-size:30px;font-weight:800}
+#app .top h3 span{color:#878d99;font-weight:500}
+#app .main{position:absolute;left:84px;right:0;top:92px;bottom:0}
+.pan{position:absolute;inset:0;padding:48px 52px;opacity:0;transition:opacity .5s}
+.pan.on{opacity:1}
+.row{display:flex;align-items:center;gap:26px;padding:26px 30px;border:1px solid #e3e0d9;border-radius:14px;margin-bottom:16px;font-size:26px;background:#fff}
+.row.off{opacity:0}
+.row b{font-weight:800;min-width:260px}
+.row .muted{color:#5b6270;font-size:22px}
+.row .sp{flex:1}
+.row .mono{font:500 24px "Atkinson Hyperlegible Mono",ui-monospace,monospace;color:#1e2430}
+.tag{font-size:20px;font-weight:700;padding:5px 14px;border-radius:999px;border:1px solid #c9c3cc;color:#5b6270;white-space:nowrap}
+.tag.live{background:#b4155f;border-color:#b4155f;color:#fff}
+.bar{display:flex;gap:18px;justify-content:flex-end;margin-bottom:34px}
+.panel-title{font-size:34px;font-weight:800;margin-bottom:8px}
+.panel-sub{font-size:24px;color:#5b6270;margin-bottom:34px}
+.env{font-size:26px;color:#1e2430;margin-top:24px;padding:24px 30px;border-radius:14px;background:#f6f4ef;border:1px dashed #b4155f;opacity:0;transition:opacity .5s}
+.env code{font:600 26px "Atkinson Hyperlegible Mono",ui-monospace,monospace}
+
+/* hardware picker */
+#pick .head{position:absolute;left:0;right:0;top:250px;text-align:center}
+#pick h2{font-size:64px;font-weight:800;letter-spacing:-.02em}
+#pick p{margin-top:16px;font-size:30px;color:#5b6270}
+.hw{position:absolute;top:460px;width:480px;height:460px;background:#fff;border:1.5px solid #c9c3cc;border-radius:20px;padding:44px 40px;display:flex;flex-direction:column;transition:border-color .3s,box-shadow .3s}
+.hw .ico{width:84px;height:84px;border-radius:18px;background:#b4155f;color:#fff;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800}
+.hw h3{margin-top:30px;font-size:44px;font-weight:800}
+.hw .d{margin-top:14px;font-size:26px;color:#5b6270;line-height:1.4}
+.hw .c{margin-top:auto;font:500 22px/1.4 "Atkinson Hyperlegible Mono",ui-monospace,monospace;color:#1e2430;background:#f6f4ef;border-radius:10px;padding:14px 16px;overflow-wrap:anywhere}
+#pick .foot{position:absolute;left:0;right:0;top:960px;text-align:center;font-size:22px;color:#878d99}
+
+/* overlay layer (inside the camera, so it zooms with the content) */
+#cursor{position:absolute;left:0;top:0;width:44px;height:44px;z-index:60;pointer-events:none;opacity:0;transform-origin:0 0;transition:left .9s cubic-bezier(.6,0,.2,1),top .9s cubic-bezier(.6,0,.2,1),opacity .3s,transform .15s}
+#cursor.down{transform:scale(.82)}
+#hl{position:absolute;left:0;top:0;width:0;height:0;border:5px solid #b4155f;border-radius:16px;z-index:50;opacity:0;pointer-events:none;box-shadow:0 0 0 9999px rgba(15,18,24,.38);transition:all .6s cubic-bezier(.65,0,.25,1),opacity .4s}
+#hl.on{opacity:1}
+.rip{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:5px solid #b4155f;z-index:55;pointer-events:none;animation:rip .7s ease-out forwards}
+@keyframes rip{to{transform:scale(3.4);opacity:0}}
+
+/* caption (outside the camera, always readable) */
+#cap{position:absolute;left:50%;bottom:86px;transform:translateX(-50%);background:#1e2430;color:#fff;font-size:38px;font-weight:700;padding:20px 34px;border-radius:16px;opacity:0;transition:opacity .35s;white-space:nowrap;z-index:80;box-shadow:0 14px 40px rgba(0,0,0,.25)}
+#cap.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="fit">
+ <div id="stage">
+  <div id="camera">
+
+   <section class="scene" id="s1">
+    <img src="../brand/parcelus-wordmark.svg" alt="Parcel">
+    <p>Your own Vercel, on your own server.</p>
+   </section>
+
+   <section class="scene term" id="tLocal"></section>
+
+   <section class="scene" id="browser">
+    <div class="chrome">
+     <div class="dots"><i></i><i></i><i></i></div>
+     <div class="url" id="urlBar">http://127.0.0.1:7070</div>
+     <span class="btn primary" id="newBtn" style="position:absolute;right:28px;top:16px">New project</span>
+    </div>
+    <div class="body">
+     <div class="bbar"><h3>Projects</h3></div>
+     <div class="form" id="form">
+      <label>Source</label>
+      <div class="seg"><span class="on" id="segGit">Git repository</span><span>Docker image</span></div>
+      <label>Repository URL</label>
+      <div class="field" id="repoField"><span id="repoIn"></span></div>
+      <label>Branch</label>
+      <div class="field" style="width:420px"><span>main</span></div>
+      <span class="btn primary" id="createBtn">Create and deploy</span>
+     </div>
+     <div class="card" id="appCard">
+      <div class="r"><b>hello</b><span class="muted" id="cardSrc">github.com/you/hello · main</span><span class="sp"></span><span class="pill" id="cardPill">Building</span></div>
+     </div>
+    </div>
+   </section>
+
+   <section class="scene term" id="tDeploy"></section>
+
+   <section class="scene" id="app">
+    <div class="rail"><i></i></div>
+    <div class="top">
+     <h3>hello <span>· production</span></h3>
+     <span class="tag live">Live</span>
+    </div>
+    <div class="main">
+     <div class="pan on" id="pPreview">
+      <div class="bar"><span class="btn primary">Deploy latest</span><span class="btn">Roll back</span></div>
+      <div class="row" id="rowA"><b>a91c3e</b><span class="muted">Latest · 12 min ago</span><span class="sp"></span><span class="tag live" id="tagA">Live</span></div>
+      <div class="row" id="rowB"><b>7f20b1</b><span class="muted">2 days ago</span><span class="sp"></span><span class="tag" id="tagB">Previous</span></div>
+      <div class="row off" id="rowPrev"><b>hello--my-branch</b><span class="mono" id="previewUrl">hello--my-branch.example.com</span><span class="sp"></span><span class="tag">Preview</span></div>
+     </div>
+     <div class="pan" id="pDb">
+      <div class="panel-title">Databases</div>
+      <div class="panel-sub">Managed, backed up every 24 hours.</div>
+      <div class="bar"><span class="btn primary" id="linkBtn">Link to hello</span></div>
+      <div class="row"><b>hello-db</b><span class="muted">Postgres 16 · backed up 2h ago</span><span class="sp"></span><span class="tag live">Running</span></div>
+      <div class="env" id="envRow">Injected into <b>hello</b><br><code>DATABASE_URL=postgres://…</code></div>
+     </div>
+    </div>
+   </section>
+
+   <section class="scene" id="pick">
+    <div class="head"><h2>Runs on the hardware you have.</h2><p>A Raspberry Pi, a spare mini PC or a cheap cloud server.</p></div>
+    <div class="hw" id="hwPi" style="left:200px"><div class="ico">Pi</div><h3>Raspberry Pi</h3><div class="d">At home, behind your router. Public HTTPS through a Cloudflare Tunnel, with no open ports.</div><div class="c">PARCEL_TUNNEL_TOKEN=…</div></div>
+    <div class="hw" id="hwMini" style="left:720px"><div class="ico">PC</div><h3>Mini PC</h3><div class="d">An old laptop or a mini PC on your network. Full speed, and you own the disk.</div><div class="c">PARCEL_APPS_DOMAIN=apps.home</div></div>
+    <div class="hw" id="hwVps" style="left:1240px"><div class="ico">VPS</div><h3>VPS</h3><div class="d">A cloud server with a public IP. Automatic HTTPS for your domain.</div><div class="c">PARCEL_APPS_DOMAIN=apps.example.com</div></div>
+    <div class="foot">Debian or Ubuntu, 64-bit (Raspberry Pi OS works too)</div>
+   </section>
+
+   <section class="scene term" id="tServer"></section>
+
+   <section class="scene" id="s10">
+    <img src="../brand/parcelus.svg" alt="">
+    <h2>Your server. Your data. Your rules.</h2>
+    <p>Parcel · open source, self-hosted</p>
+   </section>
+
+   <div id="hl"></div>
+   <svg id="cursor" viewBox="0 0 24 24"><path d="M3 2l16 9-7 1.5L9.5 20z" fill="#fff" stroke="#1e2430" stroke-width="1.6" stroke-linejoin="round"/></svg>
+  </div>
+  <div id="cap"></div>
+ </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const S = ms => new Promise(r => setTimeout(r, ms));
+const camera = $('#camera'), cursor = $('#cursor'), hl = $('#hl'), cap = $('#cap');
+
+function fit() {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+  $('#fit').style.transform = `translate(-50%,-50%) scale(${k})`;
+}
+addEventListener('resize', fit); fit();
+
+// Position of an element inside the camera, ignoring transforms.
+function rel(el) {
+  let x = 0, y = 0, n = el;
+  while (n && n !== camera) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+function show(...ids) {
+  document.querySelectorAll('.scene').forEach(s => s.classList.toggle('on', ids.includes(s.id)));
+}
+function panel(id) {
+  document.querySelectorAll('.pan').forEach(p => p.classList.toggle('on', p.id === id));
+}
+function caption(t) { cap.textContent = t; cap.classList.add('on'); }
+function zoom(el, s) {
+  const b = rel(el), cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  camera.style.transform = `scale(${s}) translate(${960 / s - cx}px,${540 / s - cy}px)`;
+}
+function highlight(el, pad = 12) {
+  const b = rel(el);
+  Object.assign(hl.style, { left: b.x - pad + 'px', top: b.y - pad + 'px', width: b.w + 2 * pad + 'px', height: b.h + 2 * pad + 'px' });
+  hl.classList.add('on');
+}
+async function moveTo(el, fx = .5, fy = .5) {
+  const b = rel(el);
+  cursor.style.opacity = 1;
+  cursor.style.left = (b.x + b.w * fx) + 'px';
+  cursor.style.top = (b.y + b.h * fy) + 'px';
+  await S(950);
+}
+async function click(el) {
+  await moveTo(el);
+  cursor.classList.add('down');
+  const rip = document.createElement('div');
+  rip.className = 'rip';
+  rip.style.left = cursor.style.left; rip.style.top = cursor.style.top;
+  camera.appendChild(rip); setTimeout(() => rip.remove(), 800);
+  await S(160);
+  cursor.classList.remove('down');
+  await S(250);
+}
+async function typeText(el, text, ms) {
+  el.textContent = '';
+  for (const c of text) { el.textContent += c; await S(ms); }
+}
+
+// Shell helper: types a command, then prints output lines one by one.
+async function runCmd(term, cmd, outs = [], speed = 30, prompt = '~/hello $') {
+  const line = document.createElement('div');
+  line.innerHTML = `<span class="p">${prompt}</span> <span class="cmd"></span>`;
+  term.appendChild(line);
+  await typeText(line.querySelector('.cmd'), cmd, speed);
+  await S(350);
+  for (const o of outs) {
+    const d = document.createElement('div');
+    d.className = 'ln'; d.innerHTML = o.html ?? o;
+    term.appendChild(d);
+    requestAnimationFrame(() => d.classList.add('on'));
+    await S(o.ms ?? 450);
+  }
+}
+
+function reset() {
+  camera.style.transform = 'scale(1) translate(0px,0px)';
+  hl.classList.remove('on');
+  cursor.style.opacity = 0;
+  cap.classList.remove('on');
+  for (const t of ['#tLocal', '#tDeploy', '#tServer']) $(t).innerHTML = '';
+  // browser
+  $('#form').classList.remove('on'); $('#appCard').classList.remove('on');
+  $('#repoIn').textContent = ''; $('#repoField').classList.remove('sel');
+  $('#cardPill').textContent = 'Building'; $('#cardPill').className = 'pill';
+  $('#urlBar').textContent = 'http://127.0.0.1:7070';
+  // app
+  $('#rowPrev').classList.add('off');
+  $('#envRow').style.opacity = 0;
+  $('#tagA').textContent = 'Live'; $('#tagA').className = 'tag live';
+  $('#tagB').textContent = 'Previous'; $('#tagB').className = 'tag';
+  // hardware
+  for (const h of ['#hwPi', '#hwMini', '#hwVps']) {
+    $(h).style.borderColor = '#c9c3cc'; $(h).style.boxShadow = 'none';
+  }
+}
+
+const scenes = {
+  async s1() {
+    show('s1'); await S(3800);
+  },
+
+  async s2() {
+    show('tLocal'); const t = $('#tLocal');
+    caption('Run it on your laptop first. Same setup as a server.');
+    await S(300);
+    await runCmd(t, 'parceld', [
+      { html: '<span class="ok">✓</span> Listening on 127.0.0.1:7070', ms: 600 },
+      { html: '<span class="ok">✓</span> Dashboard ready at <span class="url" id="urlLocal">http://127.0.0.1:7070</span>', ms: 500 },
+    ], 40, '~/parcel $');
+    await S(300);
+    highlight($('#urlLocal'), 14);
+    zoom($('#urlLocal'), 1.5);
+    await S(2600);
+  },
+
+  async s3() {
+    show('browser');
+    caption('Deploy from the browser: paste a repo, click Create.');
+    await S(300);
+    await click($('#newBtn'));
+    $('#form').classList.add('on');
+    await S(400);
+    await click($('#repoField'));
+    $('#repoField').classList.add('sel');
+    await typeText($('#repoIn'), 'github.com/you/hello', 55);
+    await S(300);
+    await click($('#createBtn'));
+    $('#form').classList.remove('on');
+    $('#appCard').classList.add('on');
+    await S(1700);
+    $('#cardPill').textContent = 'Live'; $('#cardPill').className = 'pill live';
+    zoom($('#cardPill'), 1.9);
+    highlight($('#cardPill'), 12);
+    await S(2600);
+  },
+
+  async s4() {
+    show('tDeploy'); const t = $('#tDeploy');
+    caption('Or from the terminal, with the same result.');
+    await S(300);
+    await runCmd(t, 'parcel deploy --project hello', [
+      { html: '<span class="ok">✓</span> Building from Dockerfile', ms: 600 },
+      { html: '<span class="ok">✓</span> Image built in 14s', ms: 600 },
+      { html: '<span class="ok">✓</span> Health check passed', ms: 600 },
+      { html: 'live&nbsp;&nbsp;<span class="url" id="liveUrl">https://hello.example.com</span>', ms: 300 },
+    ], 36);
+    zoom($('#liveUrl'), 2);
+    highlight($('#liveUrl'), 14);
+    await S(2600);
+  },
+
+  async s5() {
+    show('app'); panel('pPreview');
+    caption('Every branch gets its own preview URL.');
+    await S(300);
+    $('#rowPrev').classList.remove('off');
+    await S(800);
+    zoom($('#previewUrl'), 1.8);
+    highlight($('#rowPrev'), 10);
+    await S(3000);
+  },
+
+  async s6() {
+    show('app'); panel('pPreview');
+    caption('Something broke? Roll back in one click. No rebuild.');
+    await S(300);
+    await click($('#rowB').querySelector('.tag') || $('#rowB'));
+    $('#tagA').textContent = 'Previous'; $('#tagA').className = 'tag';
+    $('#tagB').textContent = 'Live'; $('#tagB').className = 'tag live';
+    await S(300);
+    highlight($('#rowB'), 10);
+    zoom($('#rowB'), 1.4);
+    await S(2800);
+  },
+
+  async s7() {
+    show('app'); panel('pDb');
+    caption('Postgres, MySQL or Redis, next to your app. Backed up for you.');
+    await S(300);
+    await click($('#linkBtn'));
+    $('#envRow').style.opacity = 1;
+    await S(500);
+    zoom($('#envRow'), 1.6);
+    highlight($('#envRow'), 14);
+    await S(3000);
+  },
+
+  async s8() {
+    show('pick');
+    caption('Pick the hardware you have.');
+    await S(400);
+    for (const id of ['#hwPi', '#hwMini', '#hwVps']) {
+      await moveTo($(id), .5, .5);
+      $(id).style.borderColor = '#b4155f';
+      $(id).style.boxShadow = '0 0 0 6px rgba(180,21,95,.15)';
+      await S(900);
+    }
+    cap.textContent = 'Same install on all three. Pick the one you have.';
+    await S(2600);
+  },
+
+  async s9() {
+    show('tServer'); const t = $('#tServer');
+    caption('Install on your server. Your domain, HTTPS included.');
+    await S(300);
+    await runCmd(t, 'ssh you@your-server', [], 36, 'you@server:~$');
+    await runCmd(t, 'curl -fsSL https://raw.githubusercontent.com/sandeep-selvaraj/parcel/master/install.sh | sudo sh', [
+      { html: '<span class="ok">✓</span> Docker and Caddy ready', ms: 600 },
+      { html: '<span class="ok">✓</span> parceld running as a service', ms: 700 },
+    ], 16, 'you@server:~$');
+    await runCmd(t, 'parcel deploy --project hello', [
+      { html: 'live&nbsp;&nbsp;<span class="url" id="srvUrl">https://hello.yourdomain.com</span>', ms: 300 },
+    ], 30, 'you@server:~$');
+    zoom($('#srvUrl'), 1.9);
+    highlight($('#srvUrl'), 14);
+    await S(2600);
+  },
+
+  async s10() {
+    show('s10'); cap.classList.remove('on');
+    await S(4200);
+  }
+};
+
+(async function loop() {
+  for (;;) {
+    for (const name of ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10']) {
+      reset();
+      await scenes[name]();
+      await S(250);
+    }
+    reset(); show(); await S(600);
+  }
+})();
+</script>
+</body>
+</html>

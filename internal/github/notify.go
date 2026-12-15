@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Integration fetches sources for and reports on git deployments. It

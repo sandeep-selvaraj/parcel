@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/secrets"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 type fakeDocker struct {

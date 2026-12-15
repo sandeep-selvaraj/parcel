@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 func TestRollbackReusesImageWithoutRebuild(t *testing.T) {

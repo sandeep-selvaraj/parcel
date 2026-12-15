@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/parcelhq/parcel/internal/domains"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/domains"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // previewKeyRE keeps preview hosts (<project>--<key>) valid DNS labels.

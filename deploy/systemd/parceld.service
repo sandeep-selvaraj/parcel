@@ -1,6 +1,6 @@
 [Unit]
 Description=Parcel daemon (self-hosted deployments)
-Documentation=https://github.com/parcelhq/parcel
+Documentation=https://github.com/sandeep-selvaraj/parcel
 After=network-online.target docker.service
 Wants=network-online.target docker.service
 

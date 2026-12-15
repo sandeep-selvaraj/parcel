@@ -13,3 +13,7 @@
 /.impeccable/hook.cache.json
 /.impeccable/questions/
 /.impeccable/review/
+
+# Promo videos are shared outside git
+docs/promo/*.mp4
+.DS_Store

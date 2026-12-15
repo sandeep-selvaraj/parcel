@@ -2,11 +2,11 @@
 # Parcel installer for a Raspberry Pi, mini PC or VPS running a 64-bit,
 # systemd-based Debian/Ubuntu (incl. Raspberry Pi OS 64-bit).
 #
-#   curl -fsSL https://raw.githubusercontent.com/parcelhq/parcel/master/install.sh | sudo sh
+#   curl -fsSL https://raw.githubusercontent.com/sandeep-selvaraj/parcel/master/install.sh | sudo sh
 #
 # Options (environment variables):
 #   PARCEL_VERSION      release tag to install, e.g. v0.1.0 (default: latest)
-#   PARCEL_REPO         GitHub repo to download from (default: parcelhq/parcel)
+#   PARCEL_REPO         GitHub repo to download from (default: sandeep-selvaraj/parcel)
 #   PARCEL_APPS_DOMAIN  base domain for apps, e.g. apps.example.com
 #   PARCEL_TARBALL      install from a local parceld_linux_<arch>.tar.gz instead
 #                       of downloading (for offline installs and testing)
@@ -17,7 +17,7 @@
 
 set -eu
 
-PARCEL_REPO="${PARCEL_REPO:-parcelhq/parcel}"
+PARCEL_REPO="${PARCEL_REPO:-sandeep-selvaraj/parcel}"
 PARCEL_VERSION="${PARCEL_VERSION:-latest}"
 PARCEL_APPS_DOMAIN="${PARCEL_APPS_DOMAIN:-}"
 PARCEL_TARBALL="${PARCEL_TARBALL:-}"

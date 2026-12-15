@@ -6,7 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/parcelhq/parcel/internal/alerts"
+	"github.com/sandeep-selvaraj/parcel/internal/alerts"
 	"io"
 	"os"
 	"path"
@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Retention outside a service's BackupKeep: failed attempts stay listed

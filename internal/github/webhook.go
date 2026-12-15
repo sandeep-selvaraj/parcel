@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Deployer is what webhooks drive (implemented by deployer.Deployer).

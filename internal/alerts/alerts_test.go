@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/secrets"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 type hook struct {

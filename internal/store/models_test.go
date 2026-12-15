@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/parcelhq/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
 )
 
 func openTest(t *testing.T) *Store {

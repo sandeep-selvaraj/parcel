@@ -15,9 +15,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/alerts"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/alerts"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Source is the container engine (implemented by runtime.Docker).

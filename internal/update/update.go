@@ -27,7 +27,7 @@ import (
 )
 
 // DefaultRepo publishes Parcel's releases.
-const DefaultRepo = "parcelhq/parcel"
+const DefaultRepo = "sandeep-selvaraj/parcel"
 
 // maxBinary caps the extracted binary's size.
 const maxBinary = 256 << 20

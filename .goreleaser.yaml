@@ -18,8 +18,8 @@ builds:
     flags: [-trimpath]
     ldflags:
       - -s -w
-      - -X github.com/parcelhq/parcel/internal/version.Version={{ .Version }}
-      - -X github.com/parcelhq/parcel/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/sandeep-selvaraj/parcel/internal/version.Version={{ .Version }}
+      - -X github.com/sandeep-selvaraj/parcel/internal/version.Commit={{ .ShortCommit }}
 
 archives:
   - id: parceld

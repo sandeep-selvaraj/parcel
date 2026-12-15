@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // fakeCF is a tiny in-memory Cloudflare API.

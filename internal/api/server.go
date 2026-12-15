@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/logstream"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
-	"github.com/parcelhq/parcel/internal/version"
+	"github.com/sandeep-selvaraj/parcel/internal/logstream"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/version"
 )
 
 // Pinger reports whether a dependency is healthy.

@@ -1,4 +1,4 @@
-module github.com/parcelhq/parcel
+module github.com/sandeep-selvaraj/parcel
 
 go 1.27.5
 

@@ -10,6 +10,12 @@
       ".impeccable/mocks/logo/final.html",
       ".impeccable/mocks/logo/mark-v2.html"
     ],
-    "ignoreValues": []
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "hyperlegible mono\",ui-monospace,monospace",
+        "createdAt": "2026-12-15T15:08:05.251Z"
+      }
+    ]
   }
 }

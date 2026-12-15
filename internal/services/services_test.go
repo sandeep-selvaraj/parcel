@@ -3,7 +3,7 @@ package services
 import (
 	"context"
 	"errors"
-	"github.com/parcelhq/parcel/internal/alerts"
+	"github.com/sandeep-selvaraj/parcel/internal/alerts"
 	"io"
 	"log/slog"
 	"os"
@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/secrets"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // fakeRT simulates the container engine and the database tools: dump

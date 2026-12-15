@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/parcelhq/parcel/internal/services"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/services"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // fakeServices is a store-backed stand-in for services.Manager.

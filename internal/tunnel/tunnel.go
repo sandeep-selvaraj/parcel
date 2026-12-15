@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // ContainerName is cloudflared's container.

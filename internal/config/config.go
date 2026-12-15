@@ -141,7 +141,7 @@ func Defaults() Config {
 		SMTPPort:         587,
 		AlertDiskPercent: 85,
 		MetricsInterval:  60,
-		UpdateRepo:       "parcelhq/parcel",
+		UpdateRepo:       "sandeep-selvaraj/parcel",
 		UpdateCheck:      true,
 		CloudflareAPI:    "https://api.cloudflare.com/client/v4",
 		TunnelImage:      "cloudflare/cloudflared:latest",

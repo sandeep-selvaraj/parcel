@@ -12,9 +12,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/config"
-	"github.com/parcelhq/parcel/internal/update"
-	"github.com/parcelhq/parcel/internal/version"
+	"github.com/sandeep-selvaraj/parcel/internal/config"
+	"github.com/sandeep-selvaraj/parcel/internal/update"
+	"github.com/sandeep-selvaraj/parcel/internal/version"
 )
 
 // selfUpdate installs the latest (or a given) release over this binary

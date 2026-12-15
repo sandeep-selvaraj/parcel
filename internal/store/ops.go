@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
 )
 
 // ---- Metrics ----

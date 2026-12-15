@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/parcelhq/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
 )
 
 // ErrNotFound is returned when a row does not exist.

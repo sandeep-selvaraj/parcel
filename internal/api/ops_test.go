@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 func TestMetricsEndpoints(t *testing.T) {

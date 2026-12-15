@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/parcelhq/parcel/internal/alerts"
-	"github.com/parcelhq/parcel/internal/update"
-	"github.com/parcelhq/parcel/internal/upkeep"
+	"github.com/sandeep-selvaraj/parcel/internal/alerts"
+	"github.com/sandeep-selvaraj/parcel/internal/update"
+	"github.com/sandeep-selvaraj/parcel/internal/upkeep"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/logstream"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/secrets"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/logstream"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/secrets"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 type fakePinger struct{ err error }

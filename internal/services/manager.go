@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/parcelhq/parcel/internal/alerts"
+	"github.com/sandeep-selvaraj/parcel/internal/alerts"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/ids"
-	"github.com/parcelhq/parcel/internal/runtime"
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/ids"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Remote is offsite backup storage (implemented by s3.Client).

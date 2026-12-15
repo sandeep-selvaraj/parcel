@@ -10,7 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/parcelhq/parcel/internal/runtime"
+	"github.com/sandeep-selvaraj/parcel/internal/runtime"
 	"io"
 	"os"
 	"os/exec"

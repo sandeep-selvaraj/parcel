@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // as returns a copy of e that authenticates with token.

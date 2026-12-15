@@ -27,7 +27,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/store"
+	"github.com/sandeep-selvaraj/parcel/internal/store"
 )
 
 // Event names.

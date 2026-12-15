@@ -16,7 +16,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/parcelhq/parcel/internal/version"
+	"github.com/sandeep-selvaraj/parcel/internal/version"
 )
 
 var cliVersion = version.Version
