@@ -35,6 +35,27 @@ Run apps on more than one machine while keeping one control plane.
 - Open questions: databases stay pinned to one node (their volume lives
   there); what happens to deploys when a worker goes away.
 
+### Private access and networking
+
+In tunnel mode every app and preview is public to the whole internet.
+These would let people choose what's public.
+
+- **Private-only mode with Tailscale.** Parcel joins the Pi to a tailnet
+  and serves apps only there (MagicDNS names, Tailscale HTTPS certs), so
+  only your own devices can reach them. No domain or open ports needed.
+- **Cloudflare Access integration.** In tunnel mode, put a login (email,
+  Google, GitHub…) in front of the dashboard/API host, previews, or chosen
+  apps, by creating Access applications through the Cloudflare API.
+- **Per-app visibility.** Each project (and its previews) is `public`,
+  `protected` (Access login) or `private` (tailnet only), set in the
+  dashboard. Previews could default to protected.
+- **Tunnel transport option.** A setting for cloudflared's protocol
+  (`quic` or `http2`) for networks and VPNs that block UDP, plus a clearer
+  tunnel health message on the Server page when it can't connect.
+- **Docs: running behind a VPN.** The tunnel works when the Pi's own
+  traffic goes through a VPN (it only connects outward); note the UDP
+  fallback and what a kill switch does to uptime.
+
 ### More git hosts
 
 - GitLab and Gitea/Forgejo push-to-deploy and merge-request previews, the
