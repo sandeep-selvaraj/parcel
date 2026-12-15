@@ -73,8 +73,10 @@ func TestNotifyChannelsCooldownAndResolve(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The clock is read from delivery goroutines, so guard it.
+	var clockMu sync.Mutex
 	clock := time.Now()
-	n.Now = func() time.Time { return clock }
+	n.Now = func() time.Time { clockMu.Lock(); defer clockMu.Unlock(); return clock }
 
 	ev := Event{Event: EventCrashLoop, Key: "crash:web", Title: "web is crash-looping", Body: "last lines", Link: "/projects/web"}
 	if !n.Notify(ctx, ev) {
@@ -122,7 +124,9 @@ func TestNotifyChannelsCooldownAndResolve(t *testing.T) {
 	if !n.Notify(ctx, ev) {
 		t.Error("alert after resolution suppressed")
 	}
+	clockMu.Lock()
 	clock = clock.Add(2 * time.Hour)
+	clockMu.Unlock()
 	if !n.Notify(ctx, ev) {
 		t.Error("alert after cooldown suppressed")
 	}
