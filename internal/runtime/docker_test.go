@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -166,7 +167,7 @@ func TestRunContainerSendsSpecAndCleansUpOnStartFailure(t *testing.T) {
 func TestInspectContainerHostPort(t *testing.T) {
 	d, _ := newFake(t, map[string]http.HandlerFunc{
 		"GET /containers/abc/json": func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte(`{"Id":"abc","Name":"/web-1","Config":{"Image":"app:1","Labels":{"a":"b"}},
+			w.Write([]byte(`{"Id":"abc","Name":"/web-1","RestartCount":2,"Config":{"Image":"app:1","Labels":{"a":"b"}},
 				"State":{"Status":"running","Running":true},
 				"NetworkSettings":{"Ports":{"3000/tcp":[{"HostIp":"127.0.0.1","HostPort":"49153"}]}}}`))
 		},
@@ -175,7 +176,7 @@ func TestInspectContainerHostPort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Name != "web-1" || !info.Running || info.HostPort != 49153 {
+	if info.Name != "web-1" || !info.Running || info.HostPort != 49153 || info.RestartCount != 2 {
 		t.Fatalf("info = %+v", info)
 	}
 }
@@ -227,5 +228,67 @@ func TestPingRetriesAfterDaemonUnavailable(t *testing.T) {
 	up = true
 	if err := d.Ping(context.Background()); err != nil {
 		t.Fatalf("ping after daemon came up: %v", err)
+	}
+}
+
+func TestRunContainerPinsHostPort(t *testing.T) {
+	var body map[string]any
+	d, _ := newFake(t, map[string]http.HandlerFunc{
+		"POST /containers/create": func(w http.ResponseWriter, r *http.Request) {
+			json.NewDecoder(r.Body).Decode(&body)
+			w.Write([]byte(`{"Id":"c1"}`))
+		},
+		"POST /containers/c1/start": func(w http.ResponseWriter, r *http.Request) {},
+	})
+	if _, err := d.RunContainer(context.Background(), ContainerSpec{Image: "a", ContainerPort: 80, HostPort: 41234}); err != nil {
+		t.Fatal(err)
+	}
+	b := body["HostConfig"].(map[string]any)["PortBindings"].(map[string]any)["80/tcp"].([]any)[0].(map[string]any)
+	if b["HostPort"] != "41234" {
+		t.Fatalf("HostPort = %v", b["HostPort"])
+	}
+}
+
+func TestImageExposedPorts(t *testing.T) {
+	d, _ := newFake(t, map[string]http.HandlerFunc{
+		"GET /images/parcel/web:abc/json": func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"Config":{"ExposedPorts":{"8080/tcp":{},"53/udp":{},"80/tcp":{}}}}`))
+		},
+	})
+	ports, err := d.ImageExposedPorts(context.Background(), "parcel/web:abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ports) != 2 || ports[0] != 80 || ports[1] != 8080 {
+		t.Fatalf("ports = %v, want [80 8080]", ports)
+	}
+}
+
+func TestContainerLogsDemux(t *testing.T) {
+	frame := func(stream byte, s string) []byte {
+		n := len(s)
+		return append([]byte{stream, 0, 0, 0, byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}, s...)
+	}
+	d, _ := newFake(t, map[string]http.HandlerFunc{
+		"GET /containers/c1/logs": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Query().Get("tail") != "50" {
+				t.Errorf("tail = %q", r.URL.Query().Get("tail"))
+			}
+			w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
+			w.Write(frame(1, "listening on :3000\n"))
+			w.Write(frame(2, "warn: slow\n"))
+		},
+	})
+	rc, err := d.ContainerLogs(context.Background(), "c1", false, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	out, err := io.ReadAll(rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(out) != "listening on :3000\nwarn: slow\n" {
+		t.Fatalf("logs = %q", out)
 	}
 }

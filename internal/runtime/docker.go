@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -293,7 +294,7 @@ func (d *Docker) RunContainer(ctx context.Context, spec ContainerSpec) (string, 
 		port := strconv.Itoa(spec.ContainerPort) + "/tcp"
 		body["ExposedPorts"] = map[string]any{port: struct{}{}}
 		hostConfig["PortBindings"] = map[string]any{
-			port: []map[string]string{{"HostIp": "127.0.0.1", "HostPort": ""}},
+			port: []map[string]string{{"HostIp": "127.0.0.1", "HostPort": hostPort(spec.HostPort)}},
 		}
 	}
 
@@ -316,9 +317,10 @@ func (d *Docker) RunContainer(ctx context.Context, spec ContainerSpec) (string, 
 }
 
 type inspectResponse struct {
-	ID     string `json:"Id"`
-	Name   string `json:"Name"`
-	Config struct {
+	ID           string `json:"Id"`
+	Name         string `json:"Name"`
+	RestartCount int    `json:"RestartCount"`
+	Config       struct {
 		Image  string            `json:"Image"`
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
@@ -341,12 +343,13 @@ func (d *Docker) InspectContainer(ctx context.Context, id string) (ContainerInfo
 		return ContainerInfo{}, err
 	}
 	info := ContainerInfo{
-		ID:      r.ID,
-		Name:    strings.TrimPrefix(r.Name, "/"),
-		Image:   r.Config.Image,
-		State:   r.State.Status,
-		Running: r.State.Running,
-		Labels:  r.Config.Labels,
+		ID:           r.ID,
+		Name:         strings.TrimPrefix(r.Name, "/"),
+		Image:        r.Config.Image,
+		State:        r.State.Status,
+		Running:      r.State.Running,
+		Labels:       r.Config.Labels,
+		RestartCount: r.RestartCount,
 	}
 	for _, bindings := range r.NetworkSettings.Ports {
 		for _, b := range bindings {
@@ -427,6 +430,78 @@ func (d *Docker) ListContainers(ctx context.Context, labels map[string]string) (
 		out = append(out, info)
 	}
 	return out, nil
+}
+
+func hostPort(p int) string {
+	if p <= 0 {
+		return ""
+	}
+	return strconv.Itoa(p)
+}
+
+// ImageExposedPorts returns the TCP ports declared with EXPOSE, sorted.
+func (d *Docker) ImageExposedPorts(ctx context.Context, ref string) ([]int, error) {
+	var r struct {
+		Config struct {
+			ExposedPorts map[string]struct{} `json:"ExposedPorts"`
+		} `json:"Config"`
+	}
+	if err := d.doJSON(ctx, http.MethodGet, "/images/"+ref+"/json", nil, nil, &r); err != nil {
+		return nil, err
+	}
+	var ports []int
+	for k := range r.Config.ExposedPorts {
+		num, proto, _ := strings.Cut(k, "/")
+		if proto != "" && proto != "tcp" {
+			continue
+		}
+		if p, err := strconv.Atoi(num); err == nil {
+			ports = append(ports, p)
+		}
+	}
+	sort.Ints(ports)
+	return ports, nil
+}
+
+// ContainerLogs streams logs, demultiplexing Docker's stdout/stderr framing.
+func (d *Docker) ContainerLogs(ctx context.Context, id string, follow bool, tail int) (io.ReadCloser, error) {
+	q := url.Values{"stdout": {"1"}, "stderr": {"1"}, "follow": {strconv.FormatBool(follow)}}
+	if tail > 0 {
+		q.Set("tail", strconv.Itoa(tail))
+	}
+	resp, err := d.do(ctx, http.MethodGet, "/containers/"+url.PathEscape(id)+"/logs", q, nil)
+	if err != nil {
+		return nil, err
+	}
+	// Containers created without a TTY (all of ours) use the multiplexed
+	// format; a TTY container sends raw text.
+	if resp.Header.Get("Content-Type") == "application/vnd.docker.raw-stream" {
+		return resp.Body, nil
+	}
+	pr, pw := io.Pipe()
+	go func() {
+		pw.CloseWithError(demux(pw, resp.Body))
+		resp.Body.Close()
+	}()
+	return pr, nil
+}
+
+// demux copies Docker's multiplexed log stream (8-byte header: stream
+// type, 3 zero bytes, big-endian payload length) to w as plain text.
+func demux(w io.Writer, r io.Reader) error {
+	var hdr [8]byte
+	for {
+		if _, err := io.ReadFull(r, hdr[:]); err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+		n := int64(hdr[4])<<24 | int64(hdr[5])<<16 | int64(hdr[6])<<8 | int64(hdr[7])
+		if _, err := io.CopyN(w, r, n); err != nil {
+			return err
+		}
+	}
 }
 
 func isNotFound(err error) bool {

@@ -7,6 +7,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"io"
 )
 
 // Labels parceld puts on every container it creates, so it can find and
@@ -29,9 +30,13 @@ type ContainerSpec struct {
 	Network string // user-defined bridge network to attach to
 
 	// ContainerPort is the port the app listens on inside the container.
-	// When set, it is published on 127.0.0.1 with a random host port so the
-	// host's Caddy can reach it without exposing it publicly.
+	// When set, it is published on 127.0.0.1 so the host's Caddy can reach
+	// it without exposing it publicly.
 	ContainerPort int
+	// HostPort pins the 127.0.0.1 port ContainerPort is published on.
+	// 0 picks a random port, but Docker may change it when the container
+	// restarts, so deployments always pin one.
+	HostPort int
 
 	MemoryBytes int64    // 0 = unlimited
 	NanoCPUs    int64    // 1e9 = one CPU; 0 = unlimited
@@ -43,9 +48,12 @@ type ContainerInfo struct {
 	ID      string
 	Name    string
 	Image   string
-	State   string // created, running, exited, ...
+	State   string // created, running, restarting, exited, ...
 	Running bool
-	Labels  map[string]string
+	// RestartCount is how many times Docker has restarted the container
+	// (non-zero during startup means it is crash-looping).
+	RestartCount int
+	Labels       map[string]string
 	// HostPort is the 127.0.0.1 port mapped to ContainerSpec.ContainerPort,
 	// or 0 if nothing is published.
 	HostPort int
@@ -63,4 +71,9 @@ type Runtime interface {
 	RemoveContainer(ctx context.Context, id string) error
 	// ListContainers returns all containers (running or not) carrying every given label.
 	ListContainers(ctx context.Context, labels map[string]string) ([]ContainerInfo, error)
+	// ImageExposedPorts returns the TCP ports an image declares with EXPOSE.
+	ImageExposedPorts(ctx context.Context, ref string) ([]int, error)
+	// ContainerLogs streams a container's combined stdout/stderr as text.
+	// tail <= 0 returns all lines.
+	ContainerLogs(ctx context.Context, id string, follow bool, tail int) (io.ReadCloser, error)
 }

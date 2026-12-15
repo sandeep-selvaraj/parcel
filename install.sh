@@ -10,6 +10,7 @@
 #   PARCEL_APPS_DOMAIN  base domain for apps, e.g. apps.example.com
 #   PARCEL_TARBALL      install from a local parceld_linux_<arch>.tar.gz instead
 #                       of downloading (for offline installs and testing)
+#   PARCEL_SKIP_RAILPACK=1  don't install Railpack (apps then need a Dockerfile)
 #
 # Re-running is safe: it upgrades parceld and never overwrites your config,
 # master key or data.
@@ -20,6 +21,7 @@ PARCEL_REPO="${PARCEL_REPO:-parcelhq/parcel}"
 PARCEL_VERSION="${PARCEL_VERSION:-latest}"
 PARCEL_APPS_DOMAIN="${PARCEL_APPS_DOMAIN:-}"
 PARCEL_TARBALL="${PARCEL_TARBALL:-}"
+PARCEL_SKIP_RAILPACK="${PARCEL_SKIP_RAILPACK:-}"
 
 BIN_PATH=/usr/local/bin/parceld
 CONF_DIR=/etc/parcel
@@ -71,6 +73,42 @@ install_docker() {
 		rm -f "$tmp"
 	fi
 	systemctl enable --now docker >/dev/null
+	# Builds run through BuildKit via the buildx plugin (bundled with Docker
+	# from get.docker.com; Debian's docker.io needs docker-buildx).
+	if ! docker buildx version >/dev/null 2>&1; then
+		if [ "$PKG" = apt ]; then
+			info "Installing the docker buildx plugin"
+			DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-buildx-plugin >/dev/null 2>&1 ||
+				DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker-buildx >/dev/null 2>&1 ||
+				die "couldn't install docker buildx; install it, then re-run this script."
+		else
+			die "docker buildx is required; install it, then re-run this script."
+		fi
+	fi
+}
+
+install_railpack() {
+	if [ -n "$PARCEL_SKIP_RAILPACK" ]; then
+		info "Skipping Railpack (PARCEL_SKIP_RAILPACK set); apps will need a Dockerfile"
+		return
+	fi
+	if have railpack; then
+		info "Railpack already installed ($(railpack --version 2>/dev/null || echo unknown))"
+		return
+	fi
+	info "Installing Railpack for zero-config builds"
+	tmp=$(mktemp)
+	if curl -fsSL https://railpack.com/install.sh -o "$tmp" && RAILPACK_BIN_DIR=/usr/local/bin sh "$tmp"; then
+		rm -f "$tmp"
+	else
+		rm -f "$tmp"
+		warn "Railpack install failed; apps without a Dockerfile won't build until it's installed (https://railpack.com)."
+		return
+	fi
+	# The installer may put it in ~/.local/bin; make sure parceld can find it.
+	if ! [ -x /usr/local/bin/railpack ] && [ -x "$HOME/.local/bin/railpack" ]; then
+		install -m 0755 "$HOME/.local/bin/railpack" /usr/local/bin/railpack
+	fi
 }
 
 install_caddy() {
@@ -188,6 +226,7 @@ main() {
 	detect_platform
 	install_docker
 	install_caddy
+	install_railpack
 	fetch_parceld
 	install_parceld
 	wait_healthy || exit 1
@@ -199,12 +238,16 @@ Parcel is installed.
   Master key:  $CONF_DIR/master.key  (back this up somewhere safe)
   Data:        $DATA_DIR
   Logs:        journalctl -u parceld -f
+
+Create an API token for the parcel CLI:
+  sudo -u parcel parceld token create --email you@example.com --name laptop
 EOF
 	if [ -z "$PARCEL_APPS_DOMAIN" ]; then
 		cat <<EOF
 
 Next: set PARCEL_APPS_DOMAIN in $CONF_DIR/parceld.env, point a wildcard
-DNS record (*.apps.example.com) at this machine, then:
+DNS record (*.apps.example.com) at this machine. To use the CLI from
+another computer, also set PARCEL_API_DOMAIN (e.g. parcel.example.com). Then:
   sudo systemctl restart parceld
 EOF
 	fi

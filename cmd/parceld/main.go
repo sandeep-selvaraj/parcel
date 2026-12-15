@@ -1,20 +1,32 @@
 // Command parceld is the Parcel daemon: API, builder, deployer and router.
+//
+//	parceld                         run the daemon
+//	parceld token create [flags]    issue an API token for the CLI
+//	parceld version                 print the version
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/parcelhq/parcel/internal/api"
+	"github.com/parcelhq/parcel/internal/builder"
 	"github.com/parcelhq/parcel/internal/config"
+	"github.com/parcelhq/parcel/internal/deployer"
+	"github.com/parcelhq/parcel/internal/logstream"
+	"github.com/parcelhq/parcel/internal/router"
 	"github.com/parcelhq/parcel/internal/runtime"
+	"github.com/parcelhq/parcel/internal/secrets"
 	"github.com/parcelhq/parcel/internal/store"
 	"github.com/parcelhq/parcel/internal/version"
 )
@@ -23,12 +35,21 @@ import (
 const appNetwork = "parcel"
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version") {
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel()}))
+	var err error
+	switch {
+	case len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version"):
 		fmt.Printf("parceld %s (%s)\n", version.Version, version.Commit)
 		return
+	case len(os.Args) > 2 && os.Args[1] == "token" && os.Args[2] == "create":
+		err = tokenCreate(os.Args[3:])
+	case len(os.Args) > 1:
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\nusage:\n  parceld\n  parceld token create --email you@example.com [--name laptop]\n  parceld version\n", os.Args[1])
+		os.Exit(2)
+	default:
+		err = run(log)
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel()}))
-	if err := run(log); err != nil {
+	if err != nil {
 		log.Error("parceld exited", "err", err)
 		os.Exit(1)
 	}
@@ -41,6 +62,41 @@ func logLevel() slog.Level {
 	return slog.LevelInfo
 }
 
+// tokenCreate issues an API token, creating the user as owner if needed.
+// Run it on the server, as the parcel user:
+//
+//	sudo -u parcel parceld token create --email you@example.com
+func tokenCreate(args []string) error {
+	fs := flag.NewFlagSet("token create", flag.ExitOnError)
+	email := fs.String("email", "", "account email (created as owner if new)")
+	name := fs.String("name", "cli", "label for the token, e.g. the machine using it")
+	fs.Parse(args)
+	if *email == "" {
+		return errors.New("--email is required")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	u, err := st.EnsureUser(ctx, *email, "owner")
+	if err != nil {
+		return err
+	}
+	tok, err := st.CreateAPIToken(ctx, u.ID, *name)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "Created token %q for %s. It won't be shown again:\n", *name, u.Email)
+	fmt.Println(tok)
+	return nil
+}
+
 func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -49,10 +105,22 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
-		return fmt.Errorf("create data dir: %w", err)
+	for _, dir := range []string{cfg.DataDir, cfg.LogDir(), cfg.SourceDir(), cfg.BuildDir()} {
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return fmt.Errorf("create %s: %w", dir, err)
+		}
+	}
+	// Builds interrupted by a crash leave scratch directories behind.
+	if entries, err := os.ReadDir(cfg.BuildDir()); err == nil {
+		for _, e := range entries {
+			os.RemoveAll(filepath.Join(cfg.BuildDir(), e.Name()))
+		}
 	}
 
+	box, err := secrets.LoadKeyFile(cfg.MasterKeyFile)
+	if err != nil {
+		return err
+	}
 	st, err := store.Open(ctx, cfg.DBPath())
 	if err != nil {
 		return err
@@ -70,20 +138,55 @@ func run(log *slog.Logger) error {
 		log.Warn("docker not ready; app deploys will fail until it is", "err", err)
 	}
 
+	logs, err := logstream.New(cfg.LogDir())
+	if err != nil {
+		return err
+	}
+	caddy := router.NewCaddy(router.Options{
+		AdminURL: cfg.CaddyAdmin, TLS: cfg.TLS, ACMEEmail: cfg.ACMEEmail,
+		HTTPPort: cfg.HTTPPort, HTTPSPort: cfg.HTTPSPort,
+	})
+
+	scheme, urlPort := "https", cfg.HTTPSPort
+	if cfg.TLS == config.TLSOff {
+		scheme, urlPort = "http", cfg.HTTPPort
+	}
+	apiUpstream := cfg.Listen
+	if host, port, err := net.SplitHostPort(cfg.Listen); err == nil && (host == "" || host == "0.0.0.0") {
+		apiUpstream = net.JoinHostPort("127.0.0.1", port)
+	}
+	dep := deployer.New(deployer.Options{
+		SourceDir: cfg.SourceDir(), BuildDir: cfg.BuildDir(), Network: appNetwork,
+		AppsDomain: cfg.AppsDomain, URLScheme: scheme, URLPort: urlPort,
+		APIHost: cfg.APIDomain, APIUpstream: apiUpstream,
+		Concurrency: cfg.BuildConcurrency,
+	}, st, box, docker, &builder.Docker{DockerHost: cfg.DockerHost}, caddy, logs, log)
+
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	defer stopWorkers()
+	if err := dep.Start(workerCtx); err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: api.New(map[string]api.Pinger{
-			"database": st,
-			"docker":   docker,
-		}, log).Handler(),
+		Handler: api.New(api.Deps{
+			Checks: map[string]api.Pinger{
+				"database": st,
+				"docker":   docker,
+				"caddy":    caddy,
+			},
+			Store: st, Box: box, Deployer: dep, Logs: logs, Runtime: docker,
+			SourceDir: cfg.SourceDir(), Log: log,
+		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)
 	go func() {
 		log.Info("parceld listening",
-			"addr", cfg.Listen, "data_dir", cfg.DataDir,
-			"version", version.Version, "schema", schema)
+			"addr", cfg.Listen, "data_dir", cfg.DataDir, "apps_domain", cfg.AppsDomain,
+			"tls", cfg.TLS, "version", version.Version, "schema", schema)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -99,5 +202,9 @@ func run(log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+	// In-flight builds are cancelled; they're marked failed on next start.
+	stopWorkers()
+	dep.Wait()
+	return err
 }

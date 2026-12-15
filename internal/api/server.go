@@ -4,11 +4,16 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
+	"github.com/parcelhq/parcel/internal/logstream"
+	"github.com/parcelhq/parcel/internal/runtime"
+	"github.com/parcelhq/parcel/internal/store"
 	"github.com/parcelhq/parcel/internal/version"
 )
 
@@ -17,16 +22,41 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Server holds the API's dependencies.
-type Server struct {
-	checks map[string]Pinger
-	log    *slog.Logger
+// Enqueuer schedules deployments (implemented by deployer.Deployer).
+type Enqueuer interface {
+	Enqueue(id string) error
 }
 
-// New returns a Server. checks maps a dependency name (e.g. "database",
-// "docker") to its health check; /healthz fails if any of them fails.
-func New(checks map[string]Pinger, log *slog.Logger) *Server {
-	return &Server{checks: checks, log: log}
+// Deps are the API's dependencies.
+type Deps struct {
+	// Checks maps a dependency name (e.g. "database", "docker") to its
+	// health check; /healthz fails if any of them fails.
+	Checks    map[string]Pinger
+	Store     *store.Store
+	Box       store.Sealer
+	Deployer  Enqueuer
+	Logs      *logstream.Store
+	Runtime   runtime.Runtime
+	SourceDir string
+	// MaxUploadBytes caps a source upload (compressed). Default 500 MiB.
+	MaxUploadBytes int64
+	Log            *slog.Logger
+}
+
+// Server serves the API.
+type Server struct {
+	Deps
+}
+
+// New returns a Server.
+func New(d Deps) *Server {
+	if d.MaxUploadBytes == 0 {
+		d.MaxUploadBytes = 500 << 20
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	return &Server{Deps: d}
 }
 
 // Handler returns the root HTTP handler.
@@ -34,6 +64,27 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /api/v1/version", s.version)
+
+	authed := func(pattern string, h http.HandlerFunc) {
+		mux.Handle(pattern, s.requireAuth(h))
+	}
+	authed("GET /api/v1/whoami", s.whoami)
+	authed("GET /api/v1/projects", s.listProjects)
+	authed("POST /api/v1/projects", s.createProject)
+	authed("GET /api/v1/projects/{project}", s.getProject)
+	authed("PATCH /api/v1/projects/{project}", s.updateProject)
+	authed("GET /api/v1/projects/{project}/deployments", s.listDeployments)
+	authed("POST /api/v1/projects/{project}/deployments", s.createDeployment)
+	authed("GET /api/v1/projects/{project}/logs", s.runtimeLogs)
+	authed("GET /api/v1/projects/{project}/env", s.listEnv)
+	authed("PUT /api/v1/projects/{project}/env/{key}", s.setEnv)
+	authed("DELETE /api/v1/projects/{project}/env/{key}", s.deleteEnv)
+	authed("GET /api/v1/deployments/{id}", s.getDeployment)
+	authed("GET /api/v1/deployments/{id}/events", s.deploymentEvents)
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "no such endpoint")
+	})
 	return s.logRequests(mux)
 }
 
@@ -46,8 +97,8 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 
-	names := make([]string, 0, len(s.checks))
-	for name := range s.checks {
+	names := make([]string, 0, len(s.Checks))
+	for name := range s.Checks {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -55,7 +106,7 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	resp := healthResponse{Status: "ok", Checks: make(map[string]string, len(names))}
 	code := http.StatusOK
 	for _, name := range names {
-		if err := s.checks[name].Ping(ctx); err != nil {
+		if err := s.Checks[name].Ping(ctx); err != nil {
 			resp.Status = "degraded"
 			resp.Checks[name] = err.Error()
 			code = http.StatusServiceUnavailable
@@ -73,10 +124,77 @@ func (s *Server) version(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+// ---- auth ----
+
+type ctxKey int
+
+const userKey ctxKey = 0
+
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok || token == "" {
+			writeError(w, http.StatusUnauthorized, "missing API token: send Authorization: Bearer <token>")
+			return
+		}
+		u, err := s.Store.UserForToken(r.Context(), strings.TrimSpace(token))
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusUnauthorized, "invalid API token")
+			return
+		}
+		if err != nil {
+			s.internalError(w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, u)))
+	})
+}
+
+func (s *Server) whoami(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, r.Context().Value(userKey).(store.User))
+}
+
+// ---- helpers ----
+
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+type errorResponse struct {
+	Error string `json:"error"`
+}
+
+func writeError(w http.ResponseWriter, code int, msg string) {
+	writeJSON(w, code, errorResponse{Error: msg})
+}
+
+func (s *Server) internalError(w http.ResponseWriter, r *http.Request, err error) {
+	s.Log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	writeError(w, http.StatusInternalServerError, "internal error")
+}
+
+// storeError maps store errors to HTTP responses.
+func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error, what string) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, what+" not found")
+	case errors.Is(err, store.ErrConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	default:
+		s.internalError(w, r, err)
+	}
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		return false
+	}
+	return true
 }
 
 type statusRecorder struct {
@@ -89,12 +207,16 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController reach the underlying writer (for
+// flushing streamed responses).
+func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
+
 func (s *Server) logRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
-		s.log.Debug("request",
+		s.Log.Debug("request",
 			"method", r.Method, "path", r.URL.Path,
 			"status", rec.status, "duration", time.Since(start))
 	})
