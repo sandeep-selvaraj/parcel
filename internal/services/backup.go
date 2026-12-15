@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/parcelhq/parcel/internal/alerts"
 	"io"
 	"os"
 	"path"
@@ -95,7 +96,36 @@ func (m *Manager) runBackup(ctx context.Context, b store.Backup) store.Backup {
 		m.Log.Info("backup done", "backup", b.ID, "size", b.SizeBytes, "offsite", b.RemoteKey != "")
 	}
 	m.prune(context.WithoutCancel(ctx), b.ServiceID)
+	m.alertBackup(context.WithoutCancel(ctx), b)
 	return b
+}
+
+// alertBackup reports scheduled backups that failed, or whose offsite
+// copy failed (manual ones report to whoever started them), and their
+// recovery.
+func (m *Manager) alertBackup(ctx context.Context, b store.Backup) {
+	if m.Alerts == nil || b.Trigger != store.TriggerScheduled {
+		return
+	}
+	sv, err := m.Store.GetService(ctx, b.ServiceID)
+	if err != nil {
+		return
+	}
+	ev := alerts.Event{
+		Event: alerts.EventBackupFailed, Key: "backup:" + sv.ID,
+		Link: "/databases/" + sv.Name, Cooldown: time.Minute,
+	}
+	switch {
+	case b.Status == store.BackupFailed:
+		ev.Level, ev.Title = store.LevelCritical, "Scheduled backup of "+sv.Name+" failed"
+		ev.Body = b.Error
+	case b.Error != "": // done locally, offsite copy failed
+		ev.Level, ev.Title = store.LevelWarning, "Backup of "+sv.Name+" wasn't copied offsite"
+		ev.Body = b.Error + "\nThe local backup is fine; check the S3 settings."
+	default:
+		ev.Level, ev.Title = store.LevelResolved, "Backups of "+sv.Name+" are working again"
+	}
+	m.Alerts.Notify(ctx, ev)
 }
 
 func (m *Manager) dump(ctx context.Context, b *store.Backup) error {

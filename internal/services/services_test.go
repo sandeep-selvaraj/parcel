@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"github.com/parcelhq/parcel/internal/alerts"
 	"io"
 	"log/slog"
 	"os"
@@ -119,12 +120,16 @@ func (f *fakeRT) RunOnce(_ context.Context, spec runtime.ContainerSpec) (runtime
 type fakeRemote struct {
 	mu   sync.Mutex
 	objs map[string][]byte
+	fail bool
 }
 
 func (r *fakeRemote) Put(_ context.Context, key, file string) error {
 	b, err := os.ReadFile(file)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.fail {
+		return errors.New("bucket unreachable")
+	}
 	r.objs[key] = b
 	return err
 }
@@ -400,5 +405,43 @@ func TestEngines(t *testing.T) {
 		if e.dump == nil || e.probe.cmd == nil || e.url == nil || e.envVar == "" {
 			t.Errorf("%s engine incomplete", kind)
 		}
+	}
+}
+
+type recordAlerts struct{ events []alerts.Event }
+
+func (r *recordAlerts) Notify(_ context.Context, ev alerts.Event) bool {
+	r.events = append(r.events, ev)
+	return true
+}
+
+func TestScheduledBackupAlerts(t *testing.T) {
+	h := newHarness(t)
+	rec := &recordAlerts{}
+	h.m.Alerts = rec
+	sv := h.create(t, "main", store.KindPostgres)
+	created, _ := time.Parse(time.RFC3339Nano, sv.CreatedAt)
+
+	// Manual backups report to whoever ran them, not as alerts.
+	h.rt.failDumps = true
+	h.m.Backup(h.ctx, sv.ID, store.TriggerManual)
+	if len(rec.events) != 0 {
+		t.Fatalf("manual failure alerted: %+v", rec.events)
+	}
+	h.m.RunDueBackups(h.ctx, created.Add(25*time.Hour))
+	if len(rec.events) != 1 || rec.events[0].Level != store.LevelCritical ||
+		rec.events[0].Title != "Scheduled backup of main failed" || rec.events[0].Key != "backup:"+sv.ID {
+		t.Fatalf("events = %+v", rec.events)
+	}
+	h.rt.failDumps = false
+	h.remote.fail = true
+	h.m.RunDueBackups(h.ctx, created.Add(50*time.Hour))
+	if ev := rec.events[len(rec.events)-1]; ev.Level != store.LevelWarning || !strings.Contains(ev.Title, "offsite") {
+		t.Fatalf("offsite event = %+v", ev)
+	}
+	h.remote.fail = false
+	h.m.RunDueBackups(h.ctx, created.Add(75*time.Hour))
+	if ev := rec.events[len(rec.events)-1]; ev.Level != store.LevelResolved {
+		t.Fatalf("recovery event = %+v", ev)
 	}
 }

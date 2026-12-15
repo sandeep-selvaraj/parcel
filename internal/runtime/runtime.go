@@ -69,6 +69,12 @@ type ContainerInfo struct {
 	// HostPort is the 127.0.0.1 port mapped to ContainerSpec.ContainerPort,
 	// or 0 if nothing is published.
 	HostPort int
+
+	// Set by InspectContainer only.
+	OOMKilled   bool   // the last exit was the kernel's OOM killer
+	ExitCode    int    // of the last exit
+	StartedAt   string // RFC 3339, of the current (or last) run
+	MemoryLimit int64  // bytes; 0 = unlimited
 }
 
 // Runtime is the container engine parceld drives.

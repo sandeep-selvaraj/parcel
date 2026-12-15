@@ -7,6 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/parcelhq/parcel/internal/alerts"
+	"github.com/parcelhq/parcel/internal/update"
+	"github.com/parcelhq/parcel/internal/upkeep"
 	"io"
 	"log/slog"
 	"net/http"
@@ -135,7 +138,13 @@ func newEnv(t *testing.T) *env {
 		Logs: logs, Runtime: fakeRuntime{}, SourceDir: filepath.Join(dir, "sources"),
 		Domains: fakeChecker{st}, PublicIPs: []string{"203.0.113.7"},
 		Services: &fakeServices{st: st, box: box, dir: filepath.Join(dir, "backups")},
-		Log:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Ops: &Ops{
+			Alerts:         &alerts.Notifier{Store: st, Box: box, Log: slog.New(slog.NewTextHandler(io.Discard, nil))},
+			Janitor:        &upkeep.Janitor{Store: st, Log: slog.New(slog.NewTextHandler(io.Discard, nil))},
+			Updates:        &update.Checker{Disabled: true, Current: "dev"},
+			SampleInterval: time.Minute,
+		},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)

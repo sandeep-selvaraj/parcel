@@ -128,9 +128,15 @@ func Validate(hostname, appsDomain, apiHost string) (string, error) {
 
 // Watcher re-checks unverified domains periodically and syncs routes when
 // one becomes verified.
+// Checker verifies one domain: *Verifier checks public DNS; in tunnel
+// mode the tunnel manager creates the Cloudflare record instead.
+type Checker interface {
+	Check(ctx context.Context, hostname, projectHost string) error
+}
+
 type Watcher struct {
 	Store    *store.Store
-	Verifier *Verifier
+	Verifier Checker
 	// HostFor returns a project's production host.
 	HostFor func(projectName string) string
 	// Sync re-applies routes.

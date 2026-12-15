@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"regexp"
@@ -104,6 +105,8 @@ type DomainResponse struct {
 	store.Domain
 	// DNS lists records that would verify the domain.
 	DNS []DNSRecord `json:"dns"`
+	// DNSManaged means Parcel creates the record itself (tunnel mode).
+	DNSManaged bool `json:"dns_managed,omitempty"`
 }
 
 // DNSRecord is a suggested DNS record.
@@ -114,6 +117,11 @@ type DNSRecord struct {
 }
 
 func (s *Server) domainResponse(p store.Project, d store.Domain) DomainResponse {
+	if s.Tunnel != nil {
+		target := s.Tunnel.Status(context.Background()).TunnelID + ".cfargotunnel.com"
+		return DomainResponse{Domain: d, DNSManaged: true,
+			DNS: []DNSRecord{{Type: "CNAME", Name: d.Hostname, Value: target}}}
+	}
 	recs := []DNSRecord{{Type: "CNAME", Name: d.Hostname, Value: s.Deployer.Host(p.Name, "")}}
 	for _, ip := range s.PublicIPs {
 		t := "A"
@@ -159,6 +167,7 @@ func (s *Server) addDomain(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	noteAudit(r, "hostname", host)
 	d, err := s.Store.AddDomain(r.Context(), p.ID, host)
 	if err != nil {
 		s.storeError(w, r, err, "domain")

@@ -400,9 +400,15 @@ type inspectResponse struct {
 		Labels map[string]string `json:"Labels"`
 	} `json:"Config"`
 	State struct {
-		Status  string `json:"Status"`
-		Running bool   `json:"Running"`
+		Status    string `json:"Status"`
+		Running   bool   `json:"Running"`
+		OOMKilled bool   `json:"OOMKilled"`
+		ExitCode  int    `json:"ExitCode"`
+		StartedAt string `json:"StartedAt"`
 	} `json:"State"`
+	HostConfig struct {
+		Memory int64 `json:"Memory"`
+	} `json:"HostConfig"`
 	NetworkSettings struct {
 		Ports map[string][]struct {
 			HostIP   string `json:"HostIp"`
@@ -425,6 +431,10 @@ func (d *Docker) InspectContainer(ctx context.Context, id string) (ContainerInfo
 		Running:      r.State.Running,
 		Labels:       r.Config.Labels,
 		RestartCount: r.RestartCount,
+		OOMKilled:    r.State.OOMKilled,
+		ExitCode:     r.State.ExitCode,
+		StartedAt:    r.State.StartedAt,
+		MemoryLimit:  r.HostConfig.Memory,
 	}
 	for _, bindings := range r.NetworkSettings.Ports {
 		for _, b := range bindings {

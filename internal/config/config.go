@@ -71,6 +71,44 @@ type Config struct {
 	S3SecretKey string
 	S3Prefix    string
 	S3PathStyle bool
+
+	// Email for alerts (optional; webhook, Discord and Slack need none).
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUsername string
+	SMTPPassword string
+	SMTPFrom     string
+	// AlertDiskPercent alerts when the data disk is fuller than this.
+	AlertDiskPercent int
+	// MetricsInterval is seconds between resource samples.
+	MetricsInterval int
+
+	// UpdateRepo publishes releases; UpdateCheck looks for new ones daily.
+	UpdateRepo  string
+	UpdateCheck bool
+
+	// Cloudflare Tunnel (for hosts without a public IP). TunnelToken is
+	// the token of a remotely-managed tunnel; CloudflareAPIToken lets
+	// Parcel set its ingress and DNS records.
+	TunnelToken        string
+	CloudflareAPIToken string
+	CloudflareAPI      string // API base URL (tests)
+	TunnelImage        string
+}
+
+// TunnelEnabled reports whether apps are served through Cloudflare Tunnel.
+func (c Config) TunnelEnabled() bool { return c.TunnelToken != "" }
+
+// PublicScheme and PublicPort are how browsers reach apps: through the
+// tunnel that's always HTTPS on 443, even though Caddy serves plain HTTP.
+func (c Config) PublicScheme() (string, int) {
+	switch {
+	case c.TunnelEnabled():
+		return "https", 443
+	case c.TLS == TLSOff:
+		return "http", c.HTTPPort
+	}
+	return "https", c.HTTPSPort
 }
 
 // S3Enabled reports whether offsite backups are configured.
@@ -100,6 +138,13 @@ func Defaults() Config {
 		S3Region:         "us-east-1",
 		S3Prefix:         "parcel",
 		S3PathStyle:      true,
+		SMTPPort:         587,
+		AlertDiskPercent: 85,
+		MetricsInterval:  60,
+		UpdateRepo:       "parcelhq/parcel",
+		UpdateCheck:      true,
+		CloudflareAPI:    "https://api.cloudflare.com/client/v4",
+		TunnelImage:      "cloudflare/cloudflared:latest",
 	}
 }
 
@@ -154,6 +199,27 @@ func load(getenv func(string) string) (Config, error) {
 	set(&c.S3AccessKey, "PARCEL_BACKUP_S3_ACCESS_KEY_ID")
 	set(&c.S3SecretKey, "PARCEL_BACKUP_S3_SECRET_ACCESS_KEY")
 	set(&c.S3Prefix, "PARCEL_BACKUP_S3_PREFIX")
+	set(&c.SMTPHost, "PARCEL_SMTP_HOST")
+	setInt(&c.SMTPPort, "PARCEL_SMTP_PORT")
+	set(&c.SMTPUsername, "PARCEL_SMTP_USERNAME")
+	set(&c.SMTPPassword, "PARCEL_SMTP_PASSWORD")
+	set(&c.SMTPFrom, "PARCEL_SMTP_FROM")
+	setInt(&c.AlertDiskPercent, "PARCEL_ALERT_DISK_PERCENT")
+	setInt(&c.MetricsInterval, "PARCEL_METRICS_INTERVAL")
+	set(&c.UpdateRepo, "PARCEL_UPDATE_REPO")
+	set(&c.TunnelToken, "PARCEL_TUNNEL_TOKEN")
+	set(&c.CloudflareAPIToken, "PARCEL_CLOUDFLARE_API_TOKEN")
+	set(&c.CloudflareAPI, "PARCEL_CLOUDFLARE_API")
+	set(&c.TunnelImage, "PARCEL_TUNNEL_IMAGE")
+	switch v := strings.ToLower(getenv("PARCEL_UPDATE_CHECK")); v {
+	case "":
+	case "1", "true", "on":
+		c.UpdateCheck = true
+	case "0", "false", "off":
+		c.UpdateCheck = false
+	default:
+		return Config{}, fmt.Errorf("PARCEL_UPDATE_CHECK must be on or off, got %q", v)
+	}
 	switch v := getenv("PARCEL_BACKUP_S3_PATH_STYLE"); v {
 	case "":
 	case "1", "true":
@@ -166,6 +232,9 @@ func load(getenv func(string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	if c.AlertDiskPercent > 99 {
+		return Config{}, fmt.Errorf("PARCEL_ALERT_DISK_PERCENT must be 1-99, got %d", c.AlertDiskPercent)
+	}
 
 	switch c.TLS {
 	case TLSAcme, TLSInternal, TLSOff:
@@ -173,22 +242,15 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("PARCEL_TLS must be acme, internal or off, got %q", c.TLS)
 	}
 
-	if c.DashboardURL == "" && c.APIDomain != "" {
-		scheme, port, std := "https", c.HTTPSPort, 443
-		if c.TLS == TLSOff {
-			scheme, port, std = "http", c.HTTPPort, 80
-		}
-		c.DashboardURL = scheme + "://" + c.APIDomain
-		if port != std {
-			c.DashboardURL += ":" + strconv.Itoa(port)
-		}
-	}
 	for _, sf := range []struct {
 		dst *string
 		env string
 	}{
 		{&c.GitHubWebhookSecret, "PARCEL_GITHUB_WEBHOOK_SECRET_FILE"},
 		{&c.S3SecretKey, "PARCEL_BACKUP_S3_SECRET_ACCESS_KEY_FILE"},
+		{&c.SMTPPassword, "PARCEL_SMTP_PASSWORD_FILE"},
+		{&c.TunnelToken, "PARCEL_TUNNEL_TOKEN_FILE"},
+		{&c.CloudflareAPIToken, "PARCEL_CLOUDFLARE_API_TOKEN_FILE"},
 	} {
 		if v := getenv(sf.env); v != "" && *sf.dst == "" {
 			b, rerr := os.ReadFile(v)
@@ -196,6 +258,28 @@ func load(getenv func(string) string) (Config, error) {
 				return Config{}, fmt.Errorf("read %s: %w", sf.env, rerr)
 			}
 			*sf.dst = strings.TrimSpace(string(b))
+		}
+	}
+
+	if c.TunnelEnabled() {
+		// Cloudflare terminates TLS; Caddy serves plain HTTP to the tunnel.
+		if t := getenv("PARCEL_TLS"); t != "" && t != TLSOff {
+			return Config{}, fmt.Errorf("PARCEL_TLS=%s can't be used with a tunnel: Cloudflare provides HTTPS, so leave PARCEL_TLS unset or off", t)
+		}
+		c.TLS = TLSOff
+		if c.CloudflareAPIToken == "" {
+			return Config{}, fmt.Errorf("PARCEL_TUNNEL_TOKEN needs PARCEL_CLOUDFLARE_API_TOKEN too, so Parcel can route the tunnel and create DNS records")
+		}
+		if c.AppsDomain == "localhost" || !strings.Contains(c.AppsDomain, ".") {
+			return Config{}, fmt.Errorf("a tunnel needs PARCEL_APPS_DOMAIN set to a domain in your Cloudflare account")
+		}
+	}
+
+	if c.DashboardURL == "" && c.APIDomain != "" {
+		scheme, port := c.PublicScheme()
+		c.DashboardURL = scheme + "://" + c.APIDomain
+		if (scheme == "https" && port != 443) || (scheme == "http" && port != 80) {
+			c.DashboardURL += ":" + strconv.Itoa(port)
 		}
 	}
 

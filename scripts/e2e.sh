@@ -107,6 +107,7 @@ cleanup() {
 	pkill -f "$WORK/bin/parceld" 2>/dev/null || true # backstop: only this run's binary
 	[[ -f "$WORK/fakegh.pid" ]] && kill "$(cat "$WORK/fakegh.pid")" 2>/dev/null || true
 	[[ -f "$WORK/fakes3.pid" ]] && kill "$(cat "$WORK/fakes3.pid")" 2>/dev/null || true
+	[[ -f "$WORK/fakehook.pid" ]] && kill "$(cat "$WORK/fakehook.pid")" 2>/dev/null || true
 	ids=$(docker ps -aq --filter name='^/parcel-svc-e2e-' || true)
 	[[ -n "$ids" ]] && docker rm -f $ids >/dev/null 2>&1 || true
 	ids=$(docker volume ls -q --filter name='^parcel-svc-e2e-' || true)
@@ -146,6 +147,7 @@ export PARCEL_GITHUB_APP_ID=1 PARCEL_GITHUB_PRIVATE_KEY_FILE=$WORK/gh.pem
 export PARCEL_GITHUB_WEBHOOK_SECRET=$HOOK_SECRET PARCEL_GITHUB_API=http://127.0.0.1:7999
 export PARCEL_BACKUP_S3_ENDPOINT=http://127.0.0.1:7998 PARCEL_BACKUP_S3_BUCKET=e2e
 export PARCEL_BACKUP_S3_ACCESS_KEY_ID=e2e-key PARCEL_BACKUP_S3_SECRET_ACCESS_KEY=e2e-secret
+export PARCEL_METRICS_INTERVAL=2
 export XDG_CONFIG_HOME=$WORK/cfg PATH=$WORK/bin:\$PATH
 EOF
 # shellcheck source=/dev/null
@@ -165,12 +167,22 @@ python3 -I "$ROOT/scripts/fakes3.py" 7998 >"$WORK/fakes3.log" 2>&1 &
 echo $! >"$WORK/fakes3.pid"
 wait_for 10 curl -s http://127.0.0.1:7998/_list -o /dev/null
 ok "fake S3 up"
+python3 -I "$ROOT/scripts/fakehook.py" 7997 >"$WORK/fakehook.log" 2>&1 &
+echo $! >"$WORK/fakehook.pid"
+wait_for 10 curl -s http://127.0.0.1:7997/ -o /dev/null
+ok "webhook catcher up"
 
 start_parceld
 TOKEN=$(parceld token create --email e2e@example.com --name e2e 2>/dev/null)
 parcel login --server "http://$API" --token "$TOKEN" >/dev/null
 check "healthz reports database, docker and caddy ok" \
 	bash -c "curl -s http://$API/healthz | grep -q '\"caddy\":\"ok\".*\"database\":\"ok\".*\"docker\":\"ok\"'"
+
+hooked() { curl -s http://127.0.0.1:7997/_list | grep -q "$1"; }
+step "Alert channel"
+check "add a webhook channel" bash -c "parcel alerts add webhook http://127.0.0.1:7997/parcel --name e2e-hook >/dev/null"
+check "test alert is delivered" bash -c "parcel alerts test e2e-hook >/dev/null"
+check "catcher got the test alert" wait_for 10 hooked '"event":"test"'
 
 # ---------- container app ----------
 
@@ -246,6 +258,7 @@ EOF
 check "crashing deploy is reported as failed" bash -c "! (cd '$APP' && parcel deploy --project e2e-hello >'$WORK/crash.log' 2>&1)"
 check "failure mentions the crash output" grep -q "boom: intentional startup crash" "$WORK/crash.log"
 check "production still serves" code_is $H / 200
+check "failed production deploy raised an alert" wait_for 15 hooked 'Production deploy of e2e-hello failed'
 
 step "Tear down a preview"
 check "previews rm" bash -c "parcel previews rm feat --project e2e-hello >/dev/null"
@@ -445,6 +458,34 @@ JS
 	check "offsite copies are deleted too" bash -c "! curl -s http://127.0.0.1:7998/_list | grep -q e2e-cache"
 	parcel db rm e2e-pg --force --yes >/dev/null 2>&1 || fail "delete e2e-pg"
 fi
+
+# ---------- operations ----------
+
+step "Users, roles and the audit log"
+MEMBER=$(parcel users add member@example.com 2>/dev/null | sed -n 's/.*--token \([^ ]*\).*/\1/p')
+check "member gets a token" test -n "$MEMBER"
+as_member() { curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $MEMBER" "$@"; }
+check "member can list projects" test "$(as_member "http://$API/api/v1/projects")" = 200
+check "member can't add alert channels" test "$(as_member -X POST -d '{"name":"x","kind":"webhook","target":"http://127.0.0.1:1"}' "http://$API/api/v1/alerts/channels")" = 403
+check "member can't read the audit log" test "$(as_member "http://$API/api/v1/audit")" = 403
+check "member can't add people" test "$(as_member -X POST -d '{"email":"x@example.com"}' "http://$API/api/v1/users")" = 403
+check "audit has the deploys" bash -c "curl -s -H 'Authorization: Bearer $TOKEN' 'http://$API/api/v1/audit?limit=200' | grep -q '\"action\":\"deploy.create\"'"
+check "audit has the new member" bash -c "curl -s -H 'Authorization: Bearer $TOKEN' 'http://$API/api/v1/audit?limit=200' | grep -q 'email=member@example.com'"
+check "audit records the member's refused attempt" bash -c "curl -s -H 'Authorization: Bearer $TOKEN' 'http://$API/api/v1/audit?limit=200' | grep -q '\"actor\":\"member@example.com\",\"action\":\"alert_channel.create\".*\"status\":403'"
+check "remove the member" bash -c "parcel users rm member@example.com --yes >/dev/null"
+check "removed member's token stops working" test "$(as_member "http://$API/api/v1/projects")" = 401
+
+step "Metrics"
+check "per-project metrics are collected" wait_for 15 bash -c "curl -s -H 'Authorization: Bearer $TOKEN' 'http://$API/api/v1/metrics?scope=project&ref=e2e-hello' | grep -q '\"mem_bytes\":[1-9]'"
+check "host disk usage is collected" bash -c "curl -s -H 'Authorization: Bearer $TOKEN' 'http://$API/api/v1/metrics?scope=host' | grep -q '\"disk_total\":[1-9]'"
+check "parcel metrics lists the app" bash -c "parcel metrics | grep -q e2e-hello"
+check "parcel metrics --project draws a chart" bash -c "parcel metrics --project e2e-hello | grep -qi memory"
+
+step "Server info and upkeep"
+check "parcel system shows the version" bash -c "parcel system | grep -qi version"
+check "parcel system prune runs" bash -c "parcel system prune >'$WORK/prune.log' 2>&1 && grep -q Freed '$WORK/prune.log'"
+check "live app survives pruning" code_is $H / 200
+check "prune is in the audit log" bash -c "curl -s -H 'Authorization: Bearer $TOKEN' 'http://$API/api/v1/audit?limit=5' | grep -q system.prune"
 
 # ---------- dashboard ----------
 

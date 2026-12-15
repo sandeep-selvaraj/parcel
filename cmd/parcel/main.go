@@ -49,6 +49,13 @@ Usage:
   parcel git connect <owner/repo> [--branch main] deploy on push via the GitHub App
   parcel git disconnect
   parcel db help                                  managed Postgres, MySQL and Redis
+  parcel metrics [--project p | --db name | --host] [--range 24h]
+                                                  resource usage now, or over time
+  parcel alerts [help]                            alert history and channels
+  parcel system [prune]                           version, updates, disk, tunnel; clean up
+  parcel users [help]                             people and roles (owners)
+  parcel tokens [create <name> | revoke <id>]     your API tokens
+  parcel audit [--limit n]                        who changed what (owners)
   parcel version
 
 Commands that act on a project use --project, else .parcel/project.json in
@@ -93,6 +100,18 @@ func main() {
 			return
 		}
 		err = cmdDB(args)
+	case "users":
+		err = cmdUsers(args)
+	case "tokens":
+		err = cmdTokens(args)
+	case "audit":
+		err = cmdAudit(args)
+	case "alerts":
+		err = cmdAlerts(args)
+	case "metrics", "top":
+		err = cmdMetrics(args)
+	case "system", "server":
+		err = cmdSystem(args)
 	case "version", "--version":
 		fmt.Println("parcel", version.Version)
 	case "help", "-h", "--help":

@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/parcelhq/parcel/internal/runtime"
 	"io"
 	"os"
 	"os/exec"
@@ -112,7 +113,10 @@ func (d *Docker) Build(ctx context.Context, req Request) (Result, error) {
 	}
 
 	env := d.buildEnv()
-	args := []string{"buildx", "build", "--load", "--progress=plain", "--tag", req.Tag}
+	// The label lets upkeep prune Parcel's dangling images without
+	// touching anything else on the host.
+	args := []string{"buildx", "build", "--load", "--progress=plain", "--tag", req.Tag,
+		"--label", runtime.LabelManaged + "=true"}
 
 	switch strategy {
 	case StrategyDockerfile:

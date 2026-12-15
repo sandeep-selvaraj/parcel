@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/parcelhq/parcel/internal/alerts"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -25,6 +26,11 @@ type Remote interface {
 }
 
 // Manager creates, links, backs up and restores services.
+// Alerter raises alerts (implemented by alerts.Notifier).
+type Alerter interface {
+	Notify(ctx context.Context, ev alerts.Event) bool
+}
+
 type Manager struct {
 	Store   *store.Store
 	Box     store.Sealer
@@ -36,6 +42,8 @@ type Manager struct {
 	Remote       Remote
 	RemotePrefix string
 	Log          *slog.Logger
+	// Alerts, if set, hears about failed scheduled backups.
+	Alerts Alerter
 
 	// ReadyTimeout bounds how long a new service may take to accept
 	// connections (MySQL's first start is slow on a Pi). Default 5m.

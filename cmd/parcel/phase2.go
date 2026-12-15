@@ -203,9 +203,18 @@ type domain struct {
 	DNS       []struct {
 		Type, Name, Value string
 	} `json:"dns"`
+	DNSManaged bool `json:"dns_managed"`
 }
 
 func printDNS(d domain) {
+	if d.DNSManaged {
+		fmt.Println("This server uses a Cloudflare Tunnel: Parcel creates the DNS record in Cloudflare itself.")
+		if d.LastError != "" {
+			fmt.Println("It couldn't yet: " + d.LastError)
+		}
+		fmt.Println("Run `parcel domains verify " + d.Hostname + "` to try again now.")
+		return
+	}
 	fmt.Println("Add one of these DNS records at your DNS provider:")
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "  TYPE\tNAME\tVALUE")

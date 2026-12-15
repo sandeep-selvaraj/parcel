@@ -72,3 +72,44 @@ func TestPhase2Settings(t *testing.T) {
 		t.Fatal("GitHub enabled without a webhook secret")
 	}
 }
+
+func TestTunnelConfig(t *testing.T) {
+	base := map[string]string{
+		"PARCEL_TUNNEL_TOKEN": "tok", "PARCEL_CLOUDFLARE_API_TOKEN": "cf",
+		"PARCEL_APPS_DOMAIN": "example.com", "PARCEL_API_DOMAIN": "parcel.example.com",
+	}
+	with := func(extra map[string]string) (Config, error) {
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return load(func(k string) string { return env[k] })
+	}
+	c, err := with(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.TunnelEnabled() || c.TLS != TLSOff || c.DashboardURL != "https://parcel.example.com" {
+		t.Fatalf("config = %+v", c)
+	}
+	if s, p := c.PublicScheme(); s != "https" || p != 443 {
+		t.Fatalf("public = %s %d", s, p)
+	}
+	for _, bad := range []map[string]string{
+		{"PARCEL_TLS": "acme"},
+		{"PARCEL_CLOUDFLARE_API_TOKEN": ""},
+		{"PARCEL_APPS_DOMAIN": "localhost"},
+		{"PARCEL_UPDATE_CHECK": "maybe"},
+		{"PARCEL_ALERT_DISK_PERCENT": "100"},
+	} {
+		if _, err := with(bad); err == nil {
+			t.Errorf("%v: no error", bad)
+		}
+	}
+	if c, _ := with(map[string]string{"PARCEL_UPDATE_CHECK": "off"}); c.UpdateCheck {
+		t.Error("update check not disabled")
+	}
+}

@@ -52,6 +52,10 @@ type Deps struct {
 	Domains  DomainChecker
 	// Services manages databases; nil disables the services endpoints.
 	Services ServiceManager
+	// Tunnel is set in Cloudflare Tunnel mode.
+	Tunnel TunnelStatus
+	// Ops serves metrics, alerts and server upkeep; nil disables them.
+	Ops *Ops
 	// PublicIPs are shown in DNS instructions for custom domains.
 	PublicIPs []string
 	// GitHubWebhook, if set, is served at POST /webhooks/github.
@@ -69,6 +73,8 @@ type Deps struct {
 // Server serves the API.
 type Server struct {
 	Deps
+	// patterns are the authenticated routes, for tests.
+	patterns []string
 }
 
 // New returns a Server.
@@ -88,8 +94,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /api/v1/version", s.version)
 
+	s.patterns = nil
 	authed := func(pattern string, h http.HandlerFunc) {
-		mux.Handle(pattern, s.requireAuth(h))
+		s.patterns = append(s.patterns, pattern)
+		mux.Handle(pattern, s.requireAuth(s.audited(pattern, h)))
+	}
+	// Owner-only routes; members' attempts are still audited (as 403s).
+	owner := func(pattern string, h http.HandlerFunc) {
+		s.patterns = append(s.patterns, pattern)
+		mux.Handle(pattern, s.requireAuth(s.audited(pattern, requireOwner(h))))
 	}
 	authed("GET /api/v1/whoami", s.whoami)
 	authed("GET /api/v1/projects", s.listProjects)
@@ -111,7 +124,7 @@ func (s *Server) Handler() http.Handler {
 	authed("POST /api/v1/services", s.createService)
 	authed("GET /api/v1/services/{service}", s.getService)
 	authed("PATCH /api/v1/services/{service}", s.updateService)
-	authed("DELETE /api/v1/services/{service}", s.deleteService)
+	owner("DELETE /api/v1/services/{service}", s.deleteService)
 	authed("POST /api/v1/services/{service}/retry", s.retryService)
 	authed("GET /api/v1/services/{service}/credentials", s.serviceCredentials)
 	authed("POST /api/v1/services/{service}/links", s.linkService)
@@ -127,6 +140,27 @@ func (s *Server) Handler() http.Handler {
 	authed("POST /api/v1/projects/{project}/domains", s.addDomain)
 	authed("POST /api/v1/projects/{project}/domains/{hostname}/verify", s.verifyDomain)
 	authed("DELETE /api/v1/projects/{project}/domains/{hostname}", s.deleteDomain)
+
+	owner("GET /api/v1/users", s.listUsers)
+	owner("POST /api/v1/users", s.createUser)
+	owner("PATCH /api/v1/users/{user}", s.updateUser)
+	owner("DELETE /api/v1/users/{user}", s.deleteUser)
+	authed("GET /api/v1/tokens", s.listTokens)
+	authed("POST /api/v1/tokens", s.createToken)
+	authed("DELETE /api/v1/tokens/{token}", s.deleteToken)
+	owner("GET /api/v1/audit", s.listAudit)
+
+	if s.Ops != nil {
+		authed("GET /api/v1/metrics", s.metrics)
+		authed("GET /api/v1/metrics/summary", s.metricsSummary)
+		authed("GET /api/v1/alerts", s.listAlerts)
+		owner("GET /api/v1/alerts/channels", s.listChannels)
+		owner("POST /api/v1/alerts/channels", s.createChannel)
+		owner("DELETE /api/v1/alerts/channels/{channel}", s.deleteChannel)
+		owner("POST /api/v1/alerts/channels/{channel}/test", s.testChannel)
+		authed("GET /api/v1/system", s.system)
+		owner("POST /api/v1/system/prune", s.prune)
+	}
 
 	if s.GitHubWebhook != nil {
 		mux.Handle("POST /webhooks/github", s.GitHubWebhook)

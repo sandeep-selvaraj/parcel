@@ -68,6 +68,16 @@ type Notifier interface {
 	DeploymentChanged(ctx context.Context, p store.Project, dep store.Deployment)
 }
 
+// Notifiers fans status changes out to several notifiers.
+type Notifiers []Notifier
+
+// DeploymentChanged calls every notifier.
+func (ns Notifiers) DeploymentChanged(ctx context.Context, p store.Project, dep store.Deployment) {
+	for _, n := range ns {
+		n.DeploymentChanged(ctx, p, dep)
+	}
+}
+
 // Deployer owns the deployment queue.
 type Deployer struct {
 	opts    Options

@@ -38,7 +38,7 @@ const link = (to, ...children) => h("a", { href: to, "data-link": true }, ...chi
 const ext = (url, text) => h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text || url.replace(/^https?:\/\//, ""));
 
 function mount(...nodes) {
-  app.replaceChildren(...nodes);
+  app.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false && n !== ""));
 }
 
 let toastTimer;
@@ -130,6 +130,7 @@ const routes = [
   [/^\/deployments\/([^/]+)$/, deploymentPage],
   [/^\/databases$/, databasesPage],
   [/^\/databases\/([^/]+)$/, databasePage],
+  [/^\/server$/, serverPage],
 ];
 
 function go(path, replace = false) {
@@ -173,10 +174,12 @@ function renderNav() {
   nav.append(
     link("/", "Projects"),
     link("/databases", "Databases"),
+    link("/server", "Server"),
     h("button", {
       class: "link",
       onclick: () => {
         localStorage.removeItem(TOKEN_KEY);
+        mePromise = null;
         go("/login");
       },
     }, "Sign out"),
@@ -251,6 +254,7 @@ const TABS = [
   ["domains", "Domains"],
   ["env", "Environment"],
   ["databases", "Databases"],
+  ["metrics", "Metrics"],
   ["settings", "Settings"],
 ];
 
@@ -293,7 +297,7 @@ async function projectPage(signal, name, tab = "deployments") {
   );
   const views = {
     deployments: deploymentsTab, previews: previewsTab, domains: domainsTab, env: envTab,
-    databases: projectDatabasesTab, settings: settingsTab,
+    databases: projectDatabasesTab, metrics: projectMetricsTab, settings: settingsTab,
   };
   const view = views[tab];
   if (!view) return body.append(h("div", { class: "panel empty" }, "Unknown tab."));
@@ -743,6 +747,7 @@ async function databasePage(signal, name) {
     }
   };
 
+  const usage = h("div");
   mount(
     h("div", { class: "crumbs" }, link("/databases", "Databases"), " / ", sv.name),
     h("div", { class: "head" },
@@ -759,6 +764,9 @@ async function databasePage(signal, name) {
         h("dt", {}, "Created"), h("dd", {}, new Date(sv.created_at).toLocaleString()),
       ),
     ),
+
+    h("h2", {}, "Usage"),
+    usage,
 
     h("h2", {}, "Linked projects"),
     h("div", { class: "panel" },
@@ -868,7 +876,425 @@ async function databasePage(signal, name) {
   );
   if (sv.status === "creating" || backups.some((b) => b.status === "running")) {
     setTimeout(() => !signal.aborted && render(), 2500);
+  } else {
+    await metricsView(usage, signal, "service", sv.name);
   }
+}
+
+// ---------- charts ----------
+// Small single-axis line charts: one measure per chart (small multiples,
+// never two y-scales), 2px lines, hairline grid, a crosshair tooltip and a
+// data table for screen readers and the low-contrast case.
+
+const SVGNS = "http://www.w3.org/2000/svg";
+function s(tag, attrs = {}, ...children) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);
+  for (const c of children.flat(Infinity)) if (c != null) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+}
+
+const fmt = {
+  cores: (v) => (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2)),
+  bytes: (v) => {
+    const u = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let i = 0;
+    while (v >= 1024 && i < u.length - 1) (v /= 1024), i++;
+    return `${v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)} ${u[i]}`;
+  },
+  rate: (v) => fmt.bytes(v) + "/s",
+};
+
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+const timeLabel = (t, span) =>
+  new Date(t * 1000).toLocaleString([], span > 86400 ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : { hour: "2-digit", minute: "2-digit" });
+
+// lineChart({ title, series: [{ name, slot, points: [[t, v]] }], format, from, to, bucket, ref: { value, label } })
+function lineChart(o) {
+  const W = 640, H = 170, L = 52, R = o.series.length > 1 ? 44 : 12, T = 12, B = 24;
+  const pw = W - L - R, ph = H - T - B;
+  const span = o.to - o.from;
+  const all = o.series.flatMap((x) => x.points.map((p) => p[1]));
+  const top = niceMax(Math.max(o.ref?.value || 0, ...all, 0) * 1.08);
+  const X = (t) => L + ((t - o.from) / span) * pw;
+  const Y = (v) => T + ph - (v / top) * ph;
+
+  const grid = [0, 0.5, 1].map((f) => {
+    const y = T + ph - f * ph;
+    return [
+      s("line", { x1: L, x2: L + pw, y1: y, y2: y, class: "grid" }),
+      s("text", { x: L - 8, y: y + 4, class: "tick", "text-anchor": "end" }, o.format(top * f)),
+    ];
+  });
+  const xticks = [o.from, o.from + span / 2, o.to].map((t, i) =>
+    s("text", { x: X(t), y: H - 6, class: "tick", "text-anchor": ["start", "middle", "end"][i] }, timeLabel(t, span)));
+
+  // Break lines across gaps (parceld was down, or nothing was running).
+  const path = (pts) => {
+    let d = "", prev = null;
+    for (const [t, v] of pts) {
+      d += (prev != null && t - prev <= o.bucket * 2.5 ? "L" : "M") + X(t).toFixed(1) + " " + Y(v).toFixed(1);
+      prev = t;
+    }
+    return d;
+  };
+  const lines = o.series.map((x) =>
+    s("path", { d: path(x.points), class: `series s${x.slot}`, fill: "none" }));
+  // Name each line at its end when there are several (the legend repeats it).
+  const ends = o.series.length > 1
+    ? o.series.filter((x) => x.points.length).map((x) => {
+        const [t, v] = x.points[x.points.length - 1];
+        return s("text", { x: X(t) + 6, y: Y(v) + 4, class: "endlabel" }, x.name);
+      })
+    : [];
+  if (ends.length === 2 && Math.abs(ends[0].getAttribute("y") - ends[1].getAttribute("y")) < 12) {
+    // Too close to read apart: let the legend and tooltip carry the names.
+    ends.length = 0;
+  }
+  const ref = o.ref?.value
+    ? [
+        s("line", { x1: L, x2: L + pw, y1: Y(o.ref.value), y2: Y(o.ref.value), class: "refline" }),
+        s("text", { x: L + pw, y: Y(o.ref.value) - 5, class: "tick", "text-anchor": "end" }, `${o.ref.label} ${o.format(o.ref.value)}`),
+      ]
+    : [];
+
+  const cross = s("line", { y1: T, y2: T + ph, class: "cross", visibility: "hidden" });
+  const dots = o.series.map((x) => s("circle", { r: 4, class: `dot s${x.slot}`, visibility: "hidden" }));
+  const hit = s("rect", { x: L, y: T, width: pw, height: ph, fill: "transparent" });
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${o.title} chart` },
+    grid, ref, lines, ends, xticks, cross, dots, hit);
+
+  const tip = h("div", { class: "charttip", hidden: true });
+  const wrap = h("div", { class: "chartwrap" }, svg, tip);
+  const times = [...new Set(o.series.flatMap((x) => x.points.map((p) => p[0])))].sort((a, b) => a - b);
+  const move = (ev) => {
+    if (!times.length) return;
+    const box = svg.getBoundingClientRect();
+    const t = o.from + ((ev.clientX - box.left) / box.width * W - L) / pw * span;
+    const near = times.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a));
+    cross.setAttribute("x1", X(near));
+    cross.setAttribute("x2", X(near));
+    cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(h("div", { class: "sub" }, new Date(near * 1000).toLocaleString()));
+    o.series.forEach((x, i) => {
+      const p = x.points.find((q) => q[0] === near);
+      dots[i].setAttribute("visibility", p ? "visible" : "hidden");
+      if (!p) return;
+      dots[i].setAttribute("cx", X(p[0]));
+      dots[i].setAttribute("cy", Y(p[1]));
+      tip.append(h("div", {}, o.series.length > 1 ? h("span", { class: `key s${x.slot}` }) : null,
+        o.series.length > 1 ? `${x.name} ` : "", h("b", {}, o.format(p[1]))));
+    });
+    tip.hidden = false;
+    const px = (X(near) / W) * box.width;
+    tip.style.left = Math.min(Math.max(px + 12, 0), box.width - 150) + "px";
+  };
+  hit.addEventListener("pointermove", move);
+  hit.addEventListener("pointerleave", () => {
+    tip.hidden = true;
+    cross.setAttribute("visibility", "hidden");
+    dots.forEach((d) => d.setAttribute("visibility", "hidden"));
+  });
+
+  const latest = o.series.map((x) => x.points.length ? o.format(x.points[x.points.length - 1][1]) : "–");
+  const legend = o.series.length > 1
+    ? h("div", { class: "legend" }, o.series.map((x) => h("span", {}, h("span", { class: `key s${x.slot}` }), x.name)))
+    : null;
+  const table = h("details", { class: "datatable" }, h("summary", {}, "Data"),
+    h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Time"), o.series.map((x) => h("th", {}, x.name)))),
+      h("tbody", {}, times.slice().reverse().map((t) => h("tr", {},
+        h("td", {}, new Date(t * 1000).toLocaleString()),
+        o.series.map((x) => {
+          const p = x.points.find((q) => q[0] === t);
+          return h("td", {}, p ? o.format(p[1]) : "–");
+        }))))));
+  return h("div", { class: "panel chart" },
+    h("div", { class: "charthead" }, h("span", {}, o.title),
+      h("span", { class: "now" }, o.series.length > 1 ? o.series.map((x, i) => `${x.name} ${latest[i]}`).join(" · ") : latest[0])),
+    legend, wrap, table);
+}
+
+// metricsView shows a scope's charts with a range picker, refreshing
+// while the page is open.
+async function metricsView(body, signal, scope, ref, extra = {}) {
+  let range = sessionStorage.getItem("parcel.range") || "1h";
+  const picker = h("div", { class: "row rangepick", role: "group", "aria-label": "Time range" });
+  const charts = h("div", { class: "charts" });
+  body.append(picker, charts);
+  const draw = async () => {
+    const q = new URLSearchParams({ scope, range });
+    if (ref) q.set("ref", ref);
+    const m = await api("GET", `/metrics?${q}`);
+    if (signal.aborted) return;
+    picker.replaceChildren(...["1h", "6h", "24h", "7d"].map((r) =>
+      h("button", { class: r === range ? "on" : null, "aria-pressed": String(r === range),
+        onclick: () => { range = r; sessionStorage.setItem("parcel.range", r); draw(); } }, r)));
+    const to = Math.floor(Date.now() / 1000), from = to - { "1h": 3600, "6h": 21600, "24h": 86400, "7d": 604800 }[range];
+    const pts = (f) => m.points.map((p) => [p.ts, f(p)]);
+    const last = m.points[m.points.length - 1];
+    if (!m.points.length) {
+      charts.replaceChildren(h("div", { class: "panel empty" },
+        scope === "host" ? "No samples yet. Parcel records usage every minute." : "No usage recorded in this period: nothing was running."));
+      return;
+    }
+    const base = { from, to, bucket: m.bucket_seconds };
+    const restarts = m.points.reduce((a, p) => a + p.restarts, 0);
+    // CPU and memory of the host come from Linux's /proc; elsewhere (a
+    // Mac running parceld for development) only disk is known.
+    const hostBlind = scope === "host" && m.points.every((p) => !p.mem_limit);
+    const list = hostBlind ? [h("div", { class: "panel pad sub" },
+      "CPU and memory of the machine are read from /proc, which this OS doesn't have. Apps and databases still report theirs.")] : [
+      lineChart({ ...base, title: scope === "host" ? "CPU (cores busy)" : "CPU (cores)", format: fmt.cores,
+        series: [{ name: "CPU", slot: 1, points: pts((p) => p.cpu) }],
+        ref: extra.cpus ? { value: extra.cpus, label: "all" } : null }),
+      lineChart({ ...base, title: "Memory", format: fmt.bytes,
+        series: [{ name: "Memory", slot: 1, points: pts((p) => p.mem_bytes) }],
+        ref: last.mem_limit ? { value: last.mem_limit, label: scope === "host" ? "total" : "limit" } : null }),
+    ];
+    if (scope === "host") {
+      list.push(lineChart({ ...base, title: "Disk (data directory)", format: fmt.bytes,
+        series: [{ name: "Disk", slot: 1, points: pts((p) => p.disk_used) }],
+        ref: last.disk_total ? { value: last.disk_total, label: "size" } : null }));
+    } else {
+      list.push(lineChart({ ...base, title: "Network", format: fmt.rate, series: [
+        { name: "In", slot: 1, points: pts((p) => p.net_rx) },
+        { name: "Out", slot: 2, points: pts((p) => p.net_tx) },
+      ] }));
+    }
+    charts.replaceChildren(...list,
+      restarts ? h("div", { class: "panel pad err" }, `${restarts} container restart${restarts > 1 ? "s" : ""} in this period.`) : "");
+  };
+  await draw();
+  const timer = setInterval(() => (signal.aborted ? clearInterval(timer) : draw().catch(() => {})), 60000);
+}
+
+async function projectMetricsTab(body, project, deps, signal) {
+  body.append(h("p", { class: "sub" }, "All of this project's containers, production and previews, sampled every minute."));
+  await metricsView(body, signal, "project", project.name);
+}
+
+// ---------- server ----------
+
+let mePromise;
+const whoami = () => (mePromise ||= api("GET", "/whoami").catch((e) => { mePromise = null; throw e; }));
+
+async function serverPage(signal) {
+  document.title = "Server · Parcel";
+  const [me, sys, summary, alerts] = await Promise.all([
+    whoami(), api("GET", "/system"), api("GET", "/metrics/summary"), api("GET", "/alerts?limit=20"),
+  ]);
+  if (signal.aborted) return;
+  const owner = me.role === "owner";
+  const act = (fn, ok) => async (e) => {
+    const b = e.target;
+    b.disabled = true;
+    try {
+      const r = await fn();
+      if (ok) toast(typeof ok === "function" ? ok(r) : ok);
+      render();
+    } catch (ex) {
+      toast(ex.message, true);
+      b.disabled = false;
+    }
+  };
+
+  const up = sys.update;
+  const updateText = !up ? "–"
+    : up.disabled ? "Not checked (development build, or PARCEL_UPDATE_CHECK=off)"
+    : up.available ? h("span", {}, h("b", {}, `${up.latest.version} is available. `), "On the server run ", h("code", {}, "sudo parceld update"), " · ", ext(up.latest.url, "release notes"))
+    : up.error ? `Couldn't check: ${up.error}`
+    : up.latest ? `Up to date (latest ${up.latest.version})` : "Checking…";
+
+  const charts = h("div");
+  const t = sys.tunnel;
+  mount(
+    h("div", { class: "head" },
+      h("div", {}, h("h1", {}, "Server"),
+        h("div", { class: "sub" }, `parceld ${sys.version}`, sys.host ? ` · ${sys.host.NCPU} CPUs · ${fmt.bytes(sys.host.MemTotal)} RAM · Docker ${sys.host.ServerVersion}` : "")),
+    ),
+    up?.available ? h("div", { class: "panel pad banner" }, updateText) : null,
+
+    h("h2", {}, "Usage"),
+    charts,
+
+    h("h2", {}, "Running now"),
+    summary.projects.length + summary.services.length
+      ? h("div", { class: "panel" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "CPU"), h("th", {}, "Memory"),
+            h("th", { class: "hide-sm" }, "Network in / out"), h("th", { class: "hide-sm" }, "Containers"))),
+          h("tbody", {}, [
+            ...summary.projects.map((p) => [p, "app", `/projects/${encodeURIComponent(p.name)}/metrics`]),
+            ...summary.services.map((d) => [d, KINDS[d.kind] || d.kind, `/databases/${encodeURIComponent(d.name)}`]),
+          ].map(([x, kind, to]) => h("tr", {},
+            h("td", {}, link(to, x.name)), h("td", { class: "sub" }, kind),
+            h("td", {}, fmt.cores(x.sample.cpu)),
+            h("td", {}, fmt.bytes(x.sample.mem_bytes), x.sample.mem_limit ? h("span", { class: "sub" }, ` / ${fmt.bytes(x.sample.mem_limit)}`) : ""),
+            h("td", { class: "hide-sm" }, `${fmt.rate(x.sample.net_rx)} / ${fmt.rate(x.sample.net_tx)}`),
+            h("td", { class: "hide-sm" }, x.sample.containers),
+          )))))
+      : h("div", { class: "panel empty" }, "Nothing is running."),
+
+    h("h2", {}, "Server"),
+    h("div", { class: "panel pad" }, h("dl", { class: "kv" },
+      h("dt", {}, "Updates"), h("dd", {}, updateText),
+      t ? [h("dt", {}, "Tunnel"), h("dd", {},
+        h("span", { class: "status " + (t.state === "healthy" ? "ready" : "failed") }, t.state),
+        ` · ${t.connections} connection${t.connections === 1 ? "" : "s"} · cloudflared ${t.container}`,
+        t.error ? h("div", { class: "err" }, t.error) : null,
+        Object.entries(t.dns_errors || {}).map(([host, e]) => h("div", { class: "err" }, `${host}: ${e}`)))] : null,
+      h("dt", {}, "Upkeep"), h("dd", {},
+        sys.pruning ? "Running now…"
+          : sys.upkeep ? `Last run ${ago(sys.upkeep.finished_at)}, freed ${fmt.bytes(sys.upkeep.bytes_reclaimed)}.`
+          : "Runs daily: removes unused images, old build cache and expired records.",
+        (sys.upkeep?.orphan_volumes || []).map((v) => h("div", { class: "sub" }, `Volume ${v} belongs to no database.`)),
+        owner ? h("div", { class: "spaced" }, h("button", {
+          onclick: act(() => api("POST", "/system/prune"), (r) => `Freed ${fmt.bytes(r.bytes_reclaimed)}`),
+        }, "Clean up now")) : null),
+      h("dt", {}, "Keeps"), h("dd", { class: "sub" }, `Metrics ${sys.retention.metrics}, alerts ${sys.retention.alerts}, audit log ${sys.retention.audit}`),
+    )),
+
+    h("h2", {}, "Alerts"),
+    alerts.length
+      ? h("div", { class: "panel" }, h("table", {}, h("tbody", {}, alerts.map((a) => h("tr", {},
+          h("td", {}, h("span", { class: "status " + ({ critical: "failed", warning: "building", resolved: "ready" }[a.level] || "") }, a.level)),
+          h("td", {}, a.title, a.body ? h("div", { class: "sub alertbody" }, a.body) : null),
+          h("td", { class: "sub" }, ago(a.at)),
+          h("td", { class: "sub hide-sm" }, a.delivered ? "sent" : `not sent: ${a.error}`)))))
+      )
+      : h("div", { class: "panel empty" }, "No alerts. Parcel alerts on failed production deploys, crash loops, out-of-memory kills, a full disk and failed scheduled backups."),
+    owner ? await channelsSection(act, sys.email_alerts) : null,
+
+    owner ? await peopleSection(act, me) : null,
+    await tokensSection(act),
+    owner ? await auditSection() : null,
+  );
+  await metricsView(charts, signal, "host", "", { cpus: sys.host?.NCPU });
+}
+
+async function channelsSection(act, email) {
+  const chs = await api("GET", "/alerts/channels");
+  const kind = h("select", {}, ["discord", "slack", "webhook", ...(email ? ["email"] : [])].map((k) => h("option", { value: k }, k)));
+  const target = h("input", { placeholder: "webhook URL, or email addresses", required: true, size: 40 });
+  const name = h("input", { placeholder: "name (optional)", size: 14 });
+  return [
+    h("h3", {}, "Where alerts go"),
+    h("div", { class: "panel" }, h("table", {}, h("tbody", {},
+      chs.map((c) => h("tr", {},
+        h("td", {}, c.name), h("td", { class: "sub" }, c.kind), h("td", { class: "mono sub" }, c.target),
+        h("td", { class: "actions" },
+          h("button", { onclick: act(() => api("POST", `/alerts/channels/${encodeURIComponent(c.name)}/test`), "Test alert delivered") }, "Send test"), "  ",
+          h("button", { class: "danger", onclick: (e) => confirm(`Stop sending alerts to ${c.name}?`) && act(() => api("DELETE", `/alerts/channels/${encodeURIComponent(c.name)}`), "Removed")(e) }, "Remove")))),
+      h("tr", {}, h("td", { colspan: 4 }, h("form", {
+        class: "row",
+        onsubmit: (e) => {
+          e.preventDefault();
+          act(() => api("POST", "/alerts/channels", { kind: kind.value, target: target.value, name: name.value || kind.value }), "Added. Send a test to check it.")(
+            { target: e.target.querySelector("button") });
+        },
+      }, kind, target, name, h("button", { type: "submit" }, "Add")))),
+    ))),
+    email ? null : h("div", { class: "hint" }, "Email alerts need PARCEL_SMTP_HOST and PARCEL_SMTP_FROM on the server."),
+  ];
+}
+
+async function peopleSection(act, me) {
+  const users = await api("GET", "/users");
+  const email = h("input", { type: "email", placeholder: "email", required: true, size: 26 });
+  const role = h("select", {}, h("option", { value: "member" }, "member"), h("option", { value: "owner" }, "owner"));
+  const created = h("div");
+  return [
+    h("h2", {}, "People"),
+    h("div", { class: "panel" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Email"), h("th", {}, "Role"), h("th", { class: "hide-sm" }, "Last active"), h("th"))),
+      h("tbody", {},
+        users.map((u) => h("tr", {},
+          h("td", {}, u.email, u.id === me.id ? h("span", { class: "sub" }, " (you)") : ""),
+          h("td", {}, u.id === me.id ? u.role : h("select", {
+            "aria-label": `Role of ${u.email}`,
+            onchange: (e) => act(() => api("PATCH", `/users/${encodeURIComponent(u.email)}`, { role: e.target.value }), `${u.email} is now a ${e.target.value}`)(e),
+          }, ["member", "owner"].map((r) => h("option", { value: r, selected: r === u.role }, r)))),
+          h("td", { class: "sub hide-sm" }, u.last_used_at ? ago(u.last_used_at) : "never"),
+          h("td", { class: "actions" }, u.id === me.id ? null : h("button", {
+            class: "danger",
+            onclick: (e) => confirm(`Remove ${u.email}? Their tokens stop working at once.`) &&
+              act(() => api("DELETE", `/users/${encodeURIComponent(u.email)}`), `Removed ${u.email}`)(e),
+          }, "Remove")))),
+        h("tr", {}, h("td", { colspan: 4 }, h("form", {
+          class: "row",
+          onsubmit: async (e) => {
+            e.preventDefault();
+            try {
+              const r = await api("POST", "/users", { email: email.value, role: role.value });
+              created.replaceChildren(h("div", { class: "panel pad banner" },
+                h("div", {}, `Added ${r.user.email}. Send them this login command; the token won't be shown again:`),
+                h("pre", { class: "log" }, `parcel login --server ${location.origin} --token ${r.token}`),
+                h("div", { class: "sub" }, "They can also paste the token into this dashboard's sign-in page.")));
+              email.value = "";
+            } catch (ex) {
+              toast(ex.message, true);
+            }
+          },
+        }, email, role, h("button", { type: "submit" }, "Add person"))))),
+    )),
+    created,
+    h("div", { class: "hint" }, "Members deploy and manage projects and databases. Only owners manage people, alert channels and upkeep, read the audit log, and delete databases."),
+  ];
+}
+
+async function tokensSection(act) {
+  const toks = await api("GET", "/tokens");
+  const name = h("input", { placeholder: "token name, e.g. ci", required: true, size: 20 });
+  const created = h("div");
+  return [
+    h("h2", {}, "Your API tokens"),
+    h("div", { class: "panel" }, h("table", {}, h("tbody", {},
+      toks.map((t) => h("tr", {},
+        h("td", {}, t.name, t.current ? h("span", { class: "sub" }, " (this browser)") : ""),
+        h("td", { class: "sub" }, t.last_used_at ? `used ${ago(t.last_used_at)}` : "never used"),
+        h("td", { class: "sub hide-sm" }, `created ${ago(t.created_at)}`),
+        h("td", { class: "actions" }, t.current ? null : h("button", {
+          class: "danger", onclick: (e) => confirm(`Revoke ${t.name}?`) && act(() => api("DELETE", `/tokens/${t.id}`), "Revoked")(e),
+        }, "Revoke")))),
+      h("tr", {}, h("td", { colspan: 4 }, h("form", {
+        class: "row",
+        onsubmit: async (e) => {
+          e.preventDefault();
+          try {
+            const r = await api("POST", "/tokens", { name: name.value });
+            created.replaceChildren(h("div", { class: "panel pad banner" },
+              h("div", {}, `Token "${r.name}" (copy it now; it won't be shown again):`), h("pre", { class: "log" }, r.token)));
+            name.value = "";
+          } catch (ex) {
+            toast(ex.message, true);
+          }
+        },
+      }, name, h("button", { type: "submit" }, "Create token")))),
+    ))),
+    created,
+  ];
+}
+
+async function auditSection() {
+  const log = await api("GET", "/audit?limit=50");
+  return [
+    h("h2", {}, "Audit log"),
+    log.length
+      ? h("div", { class: "panel" }, h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "Who"), h("th", {}, "Action"), h("th", { class: "hide-sm" }, "Target"), h("th", {}, "Result"))),
+          h("tbody", {}, log.map((e) => h("tr", {},
+            h("td", { class: "sub" }, ago(e.at)), h("td", {}, e.actor), h("td", { class: "mono" }, e.action),
+            h("td", { class: "mono sub hide-sm" }, e.target || ""),
+            h("td", {}, e.status >= 400 ? h("span", { class: "err" }, `failed (${e.status})`) : "ok"))))))
+      : h("div", { class: "panel empty" }, "Nothing recorded yet."),
+    h("div", { class: "hint" }, "Every change made through the API or dashboard, with who made it and from where. Kept for a year."),
+  ];
 }
 
 render();

@@ -122,6 +122,44 @@ To also copy backups offsite to S3-compatible storage (R2, B2, MinIO, AWS),
 set `PARCEL_BACKUP_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID` and
 `_SECRET_ACCESS_KEY` before starting `parceld`.
 
+### 6. Watch it run
+
+```bash
+parcel metrics                              # CPU, memory and network per app and database
+parcel metrics --project hello --range 6h   # sparklines for one project
+parcel system                               # server, disk, updates and upkeep
+parcel system prune                         # remove unused images and old build cache now
+```
+
+The dashboard has the same charts under each project's **Metrics** tab and on
+the **Server** page. Host CPU and memory are read from `/proc`, so they show
+on Linux only; apps and databases report theirs everywhere.
+
+### 7. Alerts, people and the audit log
+
+Parcel alerts on failed production deploys, crash loops, out-of-memory kills,
+a disk over 85% full and failed scheduled backups.
+
+```bash
+parcel alerts add discord https://discord.com/api/webhooks/... --name ops
+parcel alerts add email you@example.com
+parcel alerts test ops                      # send a test alert
+parcel alerts channels                      # where alerts go
+parcel alerts                               # recent alerts
+```
+
+Email alerts need `PARCEL_SMTP_HOST` and `PARCEL_SMTP_FROM` (plus
+`_USERNAME`/`_PASSWORD`).
+
+```bash
+parcel users add dev@example.com                 # a member; --owner for an owner. Prints their login command
+parcel tokens create ci                          # a token for CI
+parcel audit                                     # who changed what (owners only)
+```
+
+Members deploy and manage projects and databases. Owners also manage people,
+alert channels and upkeep, read the audit log and delete databases.
+
 ### Stop and clean up
 
 Stop `parceld` with Ctrl-C. Everything keeps its state, so running `parceld`
@@ -145,6 +183,28 @@ Docker, Caddy, the binaries and a systemd unit. The settings live in
 including HTTPS, the GitHub App for push-to-deploy and PR previews, and
 offsite backups.
 
+Updating: `sudo parceld update` downloads the latest release, checks its
+SHA-256, swaps the binary and restarts the service (`--check` only looks).
+`parceld` checks for new releases daily and shows them on the Server page.
+
+### Behind NAT: Cloudflare Tunnel
+
+No public IP or open ports? Parcel can serve everything through a
+Cloudflare Tunnel:
+
+1. In Cloudflare Zero Trust, create a tunnel (Networks → Tunnels →
+   Cloudflared) and copy its token. Don't add routes; Parcel manages them.
+2. Create an API token with **Account · Cloudflare Tunnel · Edit**,
+   **Zone · DNS · Edit** and **Zone · Zone · Read**.
+3. Set `PARCEL_TUNNEL_TOKEN`, `PARCEL_CLOUDFLARE_API_TOKEN` and
+   `PARCEL_APPS_DOMAIN` (ideally the zone apex, e.g. `example.com`, because
+   Cloudflare's free certificate covers only one level of wildcard), then
+   restart `parceld`.
+
+Parcel runs `cloudflared` as a container, points the tunnel at Caddy and
+keeps DNS records for the apps, the API host and custom domains. Cloudflare
+terminates HTTPS, so `PARCEL_TLS` is ignored.
+
 ## Development
 
 ```bash
@@ -153,7 +213,8 @@ go test -tags=integration ./internal/runtime ./internal/services   # real Docker
 scripts/e2e.sh                                               # full end-to-end run (~2 min)
 ```
 
-`scripts/e2e.sh` builds everything, starts Caddy with a fake GitHub and a fake
-S3, and checks deploys, previews, rollbacks, static sites, the GitHub App and
-databases. `E2E_KEEP=1` keeps the work directory, `E2E_SKIP_DNS=1` skips the
+`scripts/e2e.sh` builds everything, starts Caddy with a fake GitHub, a fake
+S3 and a webhook catcher, and checks deploys, previews, rollbacks, static
+sites, the GitHub App, databases, alerts, roles and the audit log, metrics and
+upkeep. `E2E_KEEP=1` keeps the work directory, `E2E_SKIP_DNS=1` skips the
 custom-domain check, and `E2E_SKIP_DB=1` skips databases.

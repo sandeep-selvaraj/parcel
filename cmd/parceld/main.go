@@ -2,6 +2,7 @@
 //
 //	parceld                         run the daemon
 //	parceld token create [flags]    issue an API token for the CLI
+//	parceld update                  install the latest release (as root)
 //	parceld version                 print the version
 package main
 
@@ -10,12 +11,18 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/parcelhq/parcel/internal/alerts"
+	"github.com/parcelhq/parcel/internal/monitor"
+	"github.com/parcelhq/parcel/internal/tunnel"
+	"github.com/parcelhq/parcel/internal/update"
+	"github.com/parcelhq/parcel/internal/upkeep"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -48,8 +55,10 @@ func main() {
 		return
 	case len(os.Args) > 2 && os.Args[1] == "token" && os.Args[2] == "create":
 		err = tokenCreate(os.Args[3:])
+	case len(os.Args) > 1 && os.Args[1] == "update":
+		err = selfUpdate(os.Args[2:])
 	case len(os.Args) > 1:
-		fmt.Fprintf(os.Stderr, "unknown command %q\n\nusage:\n  parceld\n  parceld token create --email you@example.com [--name laptop]\n  parceld version\n", os.Args[1])
+		fmt.Fprintf(os.Stderr, "unknown command %q\n\nusage:\n  parceld\n  parceld token create --email you@example.com [--name laptop]\n  parceld update [--check] [--version vX.Y.Z] [--no-restart]\n  parceld version\n", os.Args[1])
 		os.Exit(2)
 	default:
 		err = run(log)
@@ -97,6 +106,10 @@ func tokenCreate(args []string) error {
 	if err != nil {
 		return err
 	}
+	_ = st.AddAudit(ctx, store.AuditEntry{
+		ActorID: u.ID, Actor: "server shell", Action: "token.create",
+		Target: "user=" + u.Email + " name=" + *name,
+	})
 	fmt.Fprintf(os.Stderr, "Created token %q for %s. It won't be shown again:\n", *name, u.Email)
 	fmt.Println(tok)
 	return nil
@@ -160,10 +173,7 @@ func run(log *slog.Logger) error {
 		HTTPPort: cfg.HTTPPort, HTTPSPort: cfg.HTTPSPort,
 	})
 
-	scheme, urlPort := "https", cfg.HTTPSPort
-	if cfg.TLS == config.TLSOff {
-		scheme, urlPort = "http", cfg.HTTPPort
-	}
+	scheme, urlPort := cfg.PublicScheme()
 	apiUpstream := cfg.Listen
 	if host, port, err := net.SplitHostPort(cfg.Listen); err == nil && (host == "" || host == "0.0.0.0") {
 		apiUpstream = net.JoinHostPort("127.0.0.1", port)
@@ -175,6 +185,15 @@ func run(log *slog.Logger) error {
 		Concurrency: cfg.BuildConcurrency, StaticDir: cfg.StaticDir, KeepArtifacts: cfg.KeepDeployments,
 	}, st, box, docker, &builder.Docker{DockerHost: cfg.DockerHost}, caddy, logs, log)
 
+	notifier := &alerts.Notifier{
+		Store: st, Box: box, DashboardURL: cfg.DashboardURL, Log: log,
+		SMTP: alerts.SMTP{
+			Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername,
+			Password: cfg.SMTPPassword, From: cfg.SMTPFrom,
+		},
+	}
+	notifiers := deployer.Notifiers{alerts.Deploys{Alerts: notifier}}
+
 	var webhook http.Handler
 	if cfg.GitHubEnabled() {
 		key, err := github.LoadPrivateKey(cfg.GitHubPrivateKeyFile)
@@ -185,7 +204,8 @@ func run(log *slog.Logger) error {
 			Client:       github.NewClient(int64(cfg.GitHubAppID), key, cfg.GitHubAPI),
 			DashboardURL: cfg.DashboardURL, Log: log,
 		}
-		dep.Fetcher, dep.Notifier = gh, gh
+		dep.Fetcher = gh
+		notifiers = append(notifiers, gh)
 		webhook = &github.WebhookHandler{Secret: cfg.GitHubWebhookSecret, Store: st, Deployer: dep, Log: log}
 		if cfg.APIDomain == "" {
 			log.Warn("GitHub App configured but PARCEL_API_DOMAIN is empty, so GitHub can't reach the webhook")
@@ -193,8 +213,11 @@ func run(log *slog.Logger) error {
 		log.Info("GitHub App enabled", "app_id", cfg.GitHubAppID)
 	}
 
+	dep.Notifier = notifiers
+
 	svcs := &services.Manager{
 		Store: st, Box: box, RT: docker, Network: appNetwork, BackupDir: cfg.BackupDir(), Log: log,
+		Alerts: notifier,
 	}
 	if cfg.S3Enabled() {
 		remote := &s3.Client{
@@ -215,15 +238,52 @@ func run(log *slog.Logger) error {
 		log.Error("reconcile services", "err", err)
 	}
 
+	checks := map[string]api.Pinger{"database": st, "docker": docker, "caddy": caddy}
+	var tun *tunnel.Manager
+	if cfg.TunnelEnabled() {
+		tok, err := tunnel.ParseToken(cfg.TunnelToken)
+		if err != nil {
+			return fmt.Errorf("PARCEL_TUNNEL_TOKEN: %w", err)
+		}
+		tun = &tunnel.Manager{
+			CF:    &tunnel.Cloudflare{API: cfg.CloudflareAPI, Token: cfg.CloudflareAPIToken},
+			Token: tok, RawToken: cfg.TunnelToken, RT: docker, Image: cfg.TunnelImage,
+			Origin: "http://127.0.0.1:" + strconv.Itoa(cfg.HTTPPort), Store: st,
+			AppsDomain: cfg.AppsDomain, APIDomain: cfg.APIDomain, Log: log,
+		}
+		checks["tunnel"] = tun
+	}
+
 	watcher := &domains.Watcher{
 		Store: st,
-		Verifier: &domains.Verifier{
+		Verifier: domains.Checker(&domains.Verifier{
 			Resolver: net.DefaultResolver, AppsDomain: cfg.AppsDomain, PublicIPs: publicIPs,
-		},
+		}),
 		HostFor:  func(name string) string { return dep.Host(name, "") },
 		Sync:     dep.Sync,
 		Interval: 2 * time.Minute,
 		Log:      log,
+	}
+
+	if tun != nil {
+		// In tunnel mode a domain is "verified" once its Cloudflare record
+		// points at the tunnel.
+		watcher.Verifier = tun
+	}
+
+	sampleEvery := time.Duration(cfg.MetricsInterval) * time.Second
+	mon := &monitor.Monitor{
+		Store: st, RT: docker, Alerts: notifier, DataDir: cfg.DataDir,
+		DiskAlertPercent: float64(cfg.AlertDiskPercent), Hostname: monitor.Hostname(), Log: log,
+	}
+	janitor := &upkeep.Janitor{
+		Store: st, Docker: docker, LogDir: cfg.LogDir(), SourceDir: cfg.SourceDir(), Log: log,
+	}
+	updates := &update.Checker{
+		Client:  &update.Client{Repo: cfg.UpdateRepo},
+		Current: version.Version,
+		// Dev builds can't be compared with releases.
+		Disabled: !cfg.UpdateCheck || version.Version == "dev",
 	}
 
 	workerCtx, stopWorkers := context.WithCancel(context.Background())
@@ -233,6 +293,19 @@ func run(log *slog.Logger) error {
 	}
 	go watcher.Run(workerCtx)
 	go svcs.RunScheduler(workerCtx, time.Minute)
+	go mon.Run(workerCtx, sampleEvery)
+	go janitor.Loop(workerCtx, 10*time.Minute, 24*time.Hour)
+	go updates.Loop(workerCtx, 5*time.Minute, 24*time.Hour)
+	if tun != nil {
+		go func() {
+			if err := tun.Start(workerCtx); err != nil {
+				log.Warn("tunnel setup incomplete; retrying every 2 minutes", "err", err)
+			} else {
+				log.Info("Cloudflare Tunnel ready", "tunnel", tun.Token.TunnelID)
+			}
+			tun.Run(workerCtx, 2*time.Minute)
+		}()
+	}
 
 	ipStrings := make([]string, len(publicIPs))
 	for i, ip := range publicIPs {
@@ -242,14 +315,15 @@ func run(log *slog.Logger) error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: api.New(api.Deps{
-			Checks: map[string]api.Pinger{
-				"database": st,
-				"docker":   docker,
-				"caddy":    caddy,
-			},
-			Store: st, Box: box, Deployer: dep, Logs: logs, Runtime: docker,
+			Checks: checks,
+			Store:  st, Box: box, Deployer: dep, Logs: logs, Runtime: docker,
 			Domains: watcher, PublicIPs: ipStrings, GitHubWebhook: webhook, UI: web.Handler(),
-			Services:  svcs,
+			Services: svcs,
+			Tunnel:   tunnelStatus(tun),
+			Ops: &api.Ops{
+				Alerts: notifier, SMTPEnabled: notifier.SMTP.Enabled(), Janitor: janitor, Updates: updates,
+				HostInfo: docker.Info, SampleInterval: sampleEvery,
+			},
 			SourceDir: cfg.SourceDir(), Log: log,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -280,5 +354,14 @@ func run(log *slog.Logger) error {
 	stopWorkers()
 	dep.Wait()
 	svcs.Wait()
+	notifier.Wait()
 	return err
+}
+
+// tunnelStatus avoids a typed-nil interface when the tunnel is off.
+func tunnelStatus(t *tunnel.Manager) api.TunnelStatus {
+	if t == nil {
+		return nil
+	}
+	return t
 }

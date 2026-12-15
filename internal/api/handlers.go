@@ -137,6 +137,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := store.Project{Name: *req.Name}
+	noteAudit(r, "name", p.Name)
 	if err := req.apply(&p); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

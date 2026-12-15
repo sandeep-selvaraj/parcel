@@ -111,6 +111,8 @@ func (s *Server) createService(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &body) {
 		return
 	}
+	noteAudit(r, "name", body.Name)
+	noteAudit(r, "kind", body.Kind)
 	sv, err := s.Services.Create(r.Context(), services.CreateRequest{
 		Name: body.Name, Kind: body.Kind, Version: body.Version, MemoryLimitMB: body.MemoryLimitMB,
 		BackupIntervalHours: body.BackupIntervalHours, BackupKeep: body.BackupKeep,
