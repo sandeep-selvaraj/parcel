@@ -1,0 +1,765 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T14:12:28+00:00",
+  "title": "Design System: Parcel",
+  "extensions": {
+    "colorMeta": {
+      "mag": {
+        "role": "primary",
+        "displayName": "Cover Magenta",
+        "canonical": "#b4155f",
+        "oklch": "oklch(50.6% 0.194 0.6)",
+        "dark": "#c22a71",
+        "tonalRamp": [
+          "#1d010a",
+          "#490322",
+          "#7a083e",
+          "#af115c",
+          "#d8407c",
+          "#fe6a9f",
+          "#fdb0c6",
+          "#fee8ed"
+        ]
+      },
+      "mag-deep": {
+        "role": "primary",
+        "displayName": "Deep Cover Magenta",
+        "canonical": "#8e0d4a",
+        "oklch": "oklch(42.4% 0.164 0.3)",
+        "dark": "#7a0b40",
+        "tonalRamp": [
+          "#1a020a",
+          "#440c23",
+          "#721b3f",
+          "#a42c5d",
+          "#cd507e",
+          "#f277a0",
+          "#fcb0c6",
+          "#fee8ee"
+        ]
+      },
+      "mag-wash": {
+        "role": "primary",
+        "displayName": "Magenta Wash",
+        "canonical": "#fbeaf2",
+        "oklch": "oklch(95.3% 0.021 347.3)",
+        "dark": "#3a1529",
+        "tonalRamp": [
+          "#0d0a0c",
+          "#292326",
+          "#493f44",
+          "#6b5d63",
+          "#8d7d85",
+          "#afa0a7",
+          "#d1c5cb",
+          "#f4ecf0"
+        ]
+      },
+      "rail-ink": {
+        "role": "primary",
+        "displayName": "Rail Blush",
+        "canonical": "#fbe3ee",
+        "oklch": "oklch(93.8% 0.030 348.2)",
+        "dark": "#f6d2e2",
+        "tonalRamp": [
+          "#0e0a0c",
+          "#2b2226",
+          "#4c3d44",
+          "#6f5b64",
+          "#917b85",
+          "#b49ea8",
+          "#d5c4cb",
+          "#f7ebf0"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Survey Ink",
+        "canonical": "#1e2430",
+        "oklch": "oklch(26.0% 0.024 264.0)",
+        "dark": "#e9e7ec",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22252b",
+          "#3d424c",
+          "#5a616f",
+          "#7b8391",
+          "#9ea5b4",
+          "#c3c9d5",
+          "#eaeff7"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#3a4252",
+        "oklch": "oklch(37.8% 0.029 264.1)",
+        "dark": "#c9c6ce",
+        "tonalRamp": [
+          "#090b0f",
+          "#21252d",
+          "#3c424e",
+          "#596172",
+          "#798395",
+          "#9ca5b7",
+          "#c2c9d8",
+          "#e9eff9"
+        ]
+      },
+      "mute": {
+        "role": "neutral",
+        "displayName": "Contour Grey",
+        "canonical": "#5a6272",
+        "oklch": "oklch(49.5% 0.027 264.3)",
+        "dark": "#a3a8b3",
+        "tonalRamp": [
+          "#090b0f",
+          "#21252c",
+          "#3c424d",
+          "#596171",
+          "#7a8393",
+          "#9da5b6",
+          "#c3c9d7",
+          "#eaeff8"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Grid Line",
+        "canonical": "#e3e1e6",
+        "oklch": "oklch(91.3% 0.007 304.2)",
+        "dark": "#2b2f38",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252527",
+          "#424144",
+          "#626064",
+          "#838186",
+          "#a6a4a8",
+          "#cac8cc",
+          "#efeef0"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Grid Line",
+        "canonical": "#cfcbd3",
+        "oklch": "oklch(84.8% 0.012 308.3)",
+        "dark": "#3b404b",
+        "tonalRamp": [
+          "#0c0b0c",
+          "#262427",
+          "#434146",
+          "#636066",
+          "#848088",
+          "#a7a3ab",
+          "#cbc8cd",
+          "#efedf1"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Map White",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "dark": "#15171c",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet Tint",
+        "canonical": "#f7f5f8",
+        "oklch": "oklch(97.3% 0.004 314.8)",
+        "dark": "#1b1e25",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252526",
+          "#434143",
+          "#626063",
+          "#838184",
+          "#a6a4a7",
+          "#cac8ca",
+          "#efeeef"
+        ]
+      },
+      "plate": {
+        "role": "neutral",
+        "displayName": "Plate Ink",
+        "canonical": "#1e2430",
+        "oklch": "oklch(26.0% 0.024 264.0)",
+        "dark": "#f1eef3",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#22252b",
+          "#3d424c",
+          "#5a616f",
+          "#7b8391",
+          "#9ea5b4",
+          "#c3c9d5",
+          "#eaeff7"
+        ]
+      },
+      "plate-ink": {
+        "role": "neutral",
+        "displayName": "Plate Text",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "dark": "#15171c",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "plate-mute": {
+        "role": "neutral",
+        "displayName": "Plate Muted",
+        "canonical": "#c9cdd6",
+        "oklch": "oklch(84.8% 0.013 266.7)",
+        "dark": "#4a5060",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#232529",
+          "#3f4247",
+          "#5e6169",
+          "#7f828b",
+          "#a1a5ad",
+          "#c6c9d0",
+          "#eceef3"
+        ]
+      },
+      "live": {
+        "role": "tertiary",
+        "displayName": "Footpath Green",
+        "canonical": "#3f9c4a",
+        "oklch": "oklch(61.7% 0.148 145.7)",
+        "dark": "#5cbd67",
+        "tonalRamp": [
+          "#001002",
+          "#022e0a",
+          "#075117",
+          "#0e7625",
+          "#3b9947",
+          "#65bc6c",
+          "#9bdc9e",
+          "#d0fdd1"
+        ]
+      },
+      "live-ink": {
+        "role": "tertiary",
+        "displayName": "Deep Footpath Green",
+        "canonical": "#2b7335",
+        "oklch": "oklch(49.5% 0.119 146.1)",
+        "dark": "#7fd18a",
+        "tonalRamp": [
+          "#020f03",
+          "#0c2d11",
+          "#1b4e22",
+          "#2c7235",
+          "#4e9555",
+          "#74b879",
+          "#a5d9a8",
+          "#d6fad7"
+        ]
+      },
+      "move": {
+        "role": "tertiary",
+        "displayName": "Way Amber",
+        "canonical": "#c77a1e",
+        "oklch": "oklch(64.8% 0.137 64.2)",
+        "dark": "#e09a3e",
+        "tonalRamp": [
+          "#170700",
+          "#391d00",
+          "#613600",
+          "#8a520f",
+          "#b96e02",
+          "#dd9243",
+          "#f7bc84",
+          "#ffebd9"
+        ]
+      },
+      "move-ink": {
+        "role": "tertiary",
+        "displayName": "Deep Way Amber",
+        "canonical": "#8a4f0b",
+        "oklch": "oklch(48.7% 0.108 61.6)",
+        "dark": "#f0b766",
+        "tonalRamp": [
+          "#150801",
+          "#381e03",
+          "#603608",
+          "#8b5111",
+          "#b07238",
+          "#d4965f",
+          "#efbe95",
+          "#feebdb"
+        ]
+      },
+      "move-wash": {
+        "role": "tertiary",
+        "displayName": "Amber Wash",
+        "canonical": "#f6e3c9",
+        "oklch": "oklch(92.4% 0.040 75.8)",
+        "dark": "#3a2a14",
+        "tonalRamp": [
+          "#0e0a06",
+          "#2b2419",
+          "#4c4030",
+          "#6e5e48",
+          "#917f68",
+          "#b3a28b",
+          "#d4c7b5",
+          "#f7ede0"
+        ]
+      },
+      "fail": {
+        "role": "tertiary",
+        "displayName": "Break Red",
+        "canonical": "#d6363c",
+        "oklch": "oklch(58.1% 0.196 24.0)",
+        "dark": "#f0585d",
+        "tonalRamp": [
+          "#1e0002",
+          "#4c0209",
+          "#7f0615",
+          "#b60d23",
+          "#e04044",
+          "#ff726e",
+          "#fdb3ae",
+          "#fee9e7"
+        ]
+      },
+      "fail-ink": {
+        "role": "tertiary",
+        "displayName": "Deep Break Red",
+        "canonical": "#b4232a",
+        "oklch": "oklch(50.2% 0.180 24.6)",
+        "dark": "#ff8a8e",
+        "tonalRamp": [
+          "#1d0102",
+          "#49080b",
+          "#7a1419",
+          "#b02128",
+          "#d94a48",
+          "#ff736d",
+          "#fdb4ad",
+          "#fee9e7"
+        ]
+      },
+      "fail-wash": {
+        "role": "tertiary",
+        "displayName": "Red Wash",
+        "canonical": "#fde4e4",
+        "oklch": "oklch(93.9% 0.027 17.7)",
+        "dark": "#3d1a1c",
+        "tonalRamp": [
+          "#0e0a0a",
+          "#2c2222",
+          "#4d3e3e",
+          "#705b5b",
+          "#927c7c",
+          "#b59f9f",
+          "#d6c4c4",
+          "#f8ebeb"
+        ]
+      },
+      "off": {
+        "role": "tertiary",
+        "displayName": "Unreached Grey",
+        "canonical": "#878d99",
+        "oklch": "oklch(64.2% 0.019 264.4)",
+        "dark": "#6d7380",
+        "tonalRamp": [
+          "#0a0b0d",
+          "#23252a",
+          "#3f4249",
+          "#5d616b",
+          "#7e828d",
+          "#a0a5b0",
+          "#c5c9d1",
+          "#eceef4"
+        ]
+      },
+      "info": {
+        "role": "secondary",
+        "displayName": "Waymark Blue",
+        "canonical": "#1f68a6",
+        "oklch": "oklch(50.5% 0.121 248.8)",
+        "dark": "#6fb2ec",
+        "tonalRamp": [
+          "#010c1a",
+          "#062642",
+          "#104470",
+          "#1c64a1",
+          "#4187c7",
+          "#68aaea",
+          "#a0cefc",
+          "#e3f0fe"
+        ]
+      },
+      "chart-1": {
+        "role": "primary",
+        "displayName": "Chart Series 1",
+        "canonical": "#b4155f",
+        "oklch": "oklch(50.6% 0.194 0.6)",
+        "dark": "#c22a71",
+        "tonalRamp": [
+          "#1d010a",
+          "#490322",
+          "#7a083e",
+          "#af115c",
+          "#d8407c",
+          "#fe6a9f",
+          "#fdb0c6",
+          "#fee8ed"
+        ]
+      },
+      "chart-2": {
+        "role": "secondary",
+        "displayName": "Chart Series 2",
+        "canonical": "#1f68a6",
+        "oklch": "oklch(50.5% 0.121 248.8)",
+        "dark": "#4f9ddf",
+        "tonalRamp": [
+          "#010c1a",
+          "#062642",
+          "#104470",
+          "#1c64a1",
+          "#4187c7",
+          "#68aaea",
+          "#a0cefc",
+          "#e3f0fe"
+        ]
+      },
+      "log": {
+        "role": "neutral",
+        "displayName": "Log Night",
+        "canonical": "#1a1e27",
+        "oklch": "oklch(23.5% 0.018 266.2)",
+        "dark": "#0e1014",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#23252a",
+          "#3e424a",
+          "#5c616c",
+          "#7d828e",
+          "#a0a5b0",
+          "#c5c9d2",
+          "#ebeef5"
+        ]
+      },
+      "log-ink": {
+        "role": "neutral",
+        "displayName": "Log Paper",
+        "canonical": "#e4e6ea",
+        "oklch": "oklch(92.5% 0.006 264.5)",
+        "dark": "#dfe2e7",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#242527",
+          "#414244",
+          "#5f6165",
+          "#808286",
+          "#a3a5a9",
+          "#c8c9cc",
+          "#edeef0"
+        ]
+      }
+    },
+    "colorScheme": {
+      "light": ":root",
+      "dark": "@media (prefers-color-scheme: dark) :root",
+      "note": "Each colorMeta entry carries its dark-scheme value in `dark`; components reference var(--token) so they follow the scheme."
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in the top bar; one per screen."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Dialog titles."
+      },
+      "entry": {
+        "displayName": "Entry",
+        "purpose": "Map-key entries (app names) and the plate's message."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text; panel headings at 700."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Tables, secondary sentences, hints, inputs."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons, tabs, field labels, rail links."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase section headings and fieldset legends in Contour Grey.",
+        "textTransform": "uppercase"
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Timestamps, hints, capacity warnings."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "IDs, env keys and values, commands, logs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "toast-float",
+        "value": "0 6px 24px rgb(20 22 28 / 0.22)",
+        "purpose": "Bottom-right toasts."
+      },
+      {
+        "name": "dialog-float",
+        "value": "0 18px 48px rgb(20 22 28 / 0.3)",
+        "purpose": "Confirmation dialog; backdrop rgb(20 22 28 / 0.45)."
+      }
+    ],
+    "focus": {
+      "value": "outline: 2px solid var(--mag); outline-offset: 2px",
+      "purpose": "Every focusable element; fields use offset 0 with a magenta border."
+    },
+    "lineForms": [
+      {
+        "name": "live",
+        "value": "4px solid var(--live)"
+      },
+      {
+        "name": "move",
+        "value": "4px dashed var(--move)"
+      },
+      {
+        "name": "fail",
+        "value": "linear-gradient(90deg, var(--fail) 0 38%, transparent 38% 62%, var(--fail) 62%) at 4px height"
+      },
+      {
+        "name": "off",
+        "value": "4px dotted var(--off)"
+      },
+      {
+        "name": "route-segment",
+        "value": "3px; solid live behind, dashed move ahead, dashed fail after Queued on failure, dotted off unreached"
+      },
+      {
+        "name": "chart-series-2",
+        "value": "stroke-dasharray 6 4, butt caps"
+      },
+      {
+        "name": "chart-reference",
+        "value": "stroke-dasharray 4 4, ink-2"
+      }
+    ],
+    "motion": [
+      {
+        "name": "colour-transition",
+        "value": "150ms (default ease) on background, border and text colour",
+        "purpose": "Buttons, rail links, choice cards."
+      },
+      {
+        "name": "skeleton-pulse",
+        "value": "Tailwind pulse with 120ms stagger per row",
+        "purpose": "Loading placeholders."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px",
+        "purpose": "Paired form fields and app-row columns appear."
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "purpose": "Rail becomes a sticky 232px column; content padding 32px."
+      },
+      {
+        "name": "xl",
+        "value": "1280px",
+        "purpose": "Overview gains its 22.5rem right aside."
+      }
+    ],
+    "constraints": [
+      "Strict CSP: no inline <script>, <style>, style attributes or inline handlers; web/scripts/check-csp.mjs fails the build.",
+      "Built output is embedded in the Go binary from internal/web/static and committed; CI checks it is current.",
+      "About 30 KB gzipped JS; light enough for a Raspberry Pi.",
+      "WCAG 2.2 AA target; status never by colour alone; plain words first.",
+      "Mostly desktop; phones get a working quick look."
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The next action; one per region (New project in the top bar).",
+      "html": "<button class=\"ds-btn ds-btn-primary\">New project</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; border-radius:8px; padding:8px 14px; font:600 0.875rem/1.45 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; border:1px solid transparent; cursor:pointer; transition:background-color 150ms, border-color 150ms, color 150ms; } .ds-btn:focus-visible { outline:2px solid var(--mag); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:default; } .ds-btn-primary { background:var(--mag); color:#fff; } .ds-btn-primary:hover { background:var(--mag-deep); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default button kind.",
+      "html": "<button class=\"ds-btn ds-btn-secondary\">Restart</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; border-radius:8px; padding:8px 14px; font:600 0.875rem/1.45 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; border:1px solid transparent; cursor:pointer; transition:background-color 150ms, border-color 150ms, color 150ms; } .ds-btn:focus-visible { outline:2px solid var(--mag); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:default; } .ds-btn-secondary { background:var(--ground); color:var(--ink); border-color:var(--line-strong); } .ds-btn-secondary:hover { border-color:var(--mute); }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions before confirmation.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Delete database</button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; border-radius:8px; padding:8px 14px; font:600 0.875rem/1.45 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; border:1px solid transparent; cursor:pointer; transition:background-color 150ms, border-color 150ms, color 150ms; } .ds-btn:focus-visible { outline:2px solid var(--mag); outline-offset:2px; } .ds-btn:disabled { opacity:.5; cursor:default; } .ds-btn-danger { background:var(--ground); color:var(--fail-ink); border-color:var(--line-strong); } .ds-btn-danger:hover { border-color:var(--fail); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Every input, select and textarea.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Repository address</span><input class=\"ds-input\" placeholder=\"https://github.com/owner/repo\"><span class=\"ds-field-hint\">It must be public.</span></label>",
+      "css": ".ds-field { display:grid; gap:6px; font-family:'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; color:var(--ink); } .ds-field-label { font-size:0.875rem; font-weight:600; } .ds-field-hint { font-size:0.8125rem; color:var(--mute); } .ds-input { width:100%; border:1px solid var(--line-strong); border-radius:8px; background:var(--ground); color:var(--ink); padding:8px 12px; font:400 0.875rem/1.4 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; caret-color:var(--mag); } .ds-input::placeholder { color:var(--mute); } .ds-input:hover { border-color:var(--mute); } .ds-input:focus-visible { outline:2px solid var(--mag); outline-offset:0; border-color:var(--mag); }"
+    },
+    {
+      "name": "Magenta Rail",
+      "kind": "nav",
+      "refersTo": "nav-rail",
+      "description": "Primary navigation; a 232px column from 1024px, a wrapping band below.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail-brand\" href=\"#\"><svg width=\"26\" height=\"26\" viewBox=\"0 0 26 26\" fill=\"none\" aria-hidden=\"true\"><rect x=\"2\" y=\"6\" width=\"22\" height=\"17\" rx=\"3\" stroke=\"currentColor\" stroke-width=\"2\"/><path d=\"M2 11h22M13 6v17\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>Parcel</a><a class=\"ds-rail-link\" aria-current=\"page\" href=\"#\">Overview</a><a class=\"ds-rail-link\" href=\"#\">Apps</a><a class=\"ds-rail-link\" href=\"#\">Databases</a><a class=\"ds-rail-link\" href=\"#\">Server</a><a class=\"ds-rail-link\" href=\"#\">People</a></nav>",
+      "css": ".ds-rail { display:flex; flex-direction:column; gap:4px; width:232px; padding:22px 16px; background:var(--mag); font-family:'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; } .ds-rail-brand { display:flex; align-items:center; gap:10px; padding:0 10px 22px; color:#fff; font-weight:700; font-size:1.1875rem; text-decoration:none; } .ds-rail-link { border-radius:7px; padding:9px 12px; font-weight:600; color:var(--rail-ink); text-decoration:none; transition:background-color 150ms, color 150ms; } .ds-rail-link:hover { background:rgb(255 255 255 / .12); color:#fff; } .ds-rail-link[aria-current=page] { background:#fff; color:var(--mag-deep); } .ds-rail-link:focus-visible { outline:2px solid #fff; outline-offset:2px; }"
+    },
+    {
+      "name": "Status Marks and Key",
+      "kind": "custom",
+      "refersTo": "status-mark",
+      "description": "The one status symbol set: line forms with plain words.",
+      "html": "<ul class=\"ds-key\"><li><span class=\"ds-mark\"></span>Live: running and reachable</li><li><span class=\"ds-mark ds-mark-move\"></span>On the way: building or starting</li><li><span class=\"ds-mark ds-mark-fail\"></span>Failed: needs a look</li><li><span class=\"ds-mark ds-mark-off\"></span>Stopped or replaced</li></ul>",
+      "css": ".ds-key { list-style:none; margin:0; padding:16px 20px; display:grid; gap:6px; font:400 0.875rem/1.45 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; color:var(--ink); border:1px solid var(--line); border-radius:10px; background:var(--ground); } .ds-key li { display:grid; grid-template-columns:2.75rem 1fr; align-items:center; } .ds-mark { display:inline-block; width:34px; height:0; border-top:4px solid var(--live); } .ds-mark-move { border-top-style:dashed; border-color:var(--move); } .ds-mark-fail { border:0; height:4px; background:linear-gradient(90deg, var(--fail) 0 38%, transparent 38% 62%, var(--fail) 62%); } .ds-mark-off { border-top:4px dotted var(--off); }"
+    },
+    {
+      "name": "Needs You Plate",
+      "kind": "card",
+      "refersTo": "plate",
+      "description": "The one reversed plate per screen: what needs the user and the next action.",
+      "html": "<section class=\"ds-plate-wrap\"><h2 class=\"ds-label\">Needs you</h2><div class=\"ds-plate\"><span class=\"ds-plate-mark\"></span><div class=\"ds-plate-body\"><h3>blog's latest deploy failed.</h3><p>Parcel couldn't download the image. Nothing is running.</p></div><a class=\"ds-plate-btn\" href=\"#\">See what went wrong</a></div></section>",
+      "css": ".ds-plate-wrap { font-family:'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; } .ds-label { margin:0 0 12px; font-size:0.8125rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); } .ds-plate { display:flex; flex-wrap:wrap; align-items:center; gap:16px; border-radius:10px; background:var(--plate); color:var(--plate-ink); padding:16px 20px; } .ds-plate-mark { width:34px; height:4px; background:linear-gradient(90deg, var(--fail) 0 38%, transparent 38% 62%, var(--fail) 62%); } .ds-plate-body { flex:1; min-width:0; } .ds-plate-body h3 { margin:0; font-size:1.0625rem; font-weight:700; line-height:1.4; } .ds-plate-body p { margin:2px 0 0; color:var(--plate-mute); font-size:0.9375rem; } .ds-plate-btn { border-radius:8px; padding:8px 14px; font-size:0.875rem; font-weight:600; background:var(--plate-ink); color:var(--plate); text-decoration:none; } .ds-plate-btn:hover { opacity:.9; } .ds-plate-btn:focus-visible { outline:2px solid var(--mag); outline-offset:2px; }"
+    },
+    {
+      "name": "Route Line",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Deploy progress as a walked route with a you-are-here marker.",
+      "html": "<ol class=\"ds-route\"><li class=\"done\"><i class=\"seg done\"></i><b class=\"pt\"></b><span>Queued</span></li><li class=\"done\"><i class=\"seg ahead\"></i><b class=\"pt\"></b><span>Building</span></li><li class=\"here\" aria-current=\"step\"><i class=\"seg ahead\"></i><b class=\"halo\"></b><b class=\"pt\"></b><span>Starting</span><em>You are here</em></li><li><b class=\"pt\"></b><span>Live</span></li></ol>",
+      "css": ".ds-route { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,1fr); font:400 0.875rem/1.45 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; color:var(--mute); } .ds-route li { position:relative; padding-top:28px; } .ds-route span { position:relative; } .ds-route .seg { position:absolute; left:8px; right:0; top:8px; } .ds-route .seg.done { border-top:3px solid var(--live); } .ds-route .seg.ahead { border-top:3px dashed var(--move); } .ds-route .pt { position:absolute; left:0; top:0; z-index:1; width:19px; height:19px; box-sizing:border-box; border-radius:50%; border:3px solid var(--off); background:var(--ground); } .ds-route li.done .pt { border-color:var(--live); background:var(--live); } .ds-route li.here .pt { border-color:var(--move); } .ds-route .halo { position:absolute; left:-5px; top:-5px; width:29px; height:29px; border-radius:50%; background:var(--move-wash); } .ds-route li.here { color:var(--ink); font-weight:700; } .ds-route em { display:block; font-style:normal; font-weight:400; color:var(--move-ink); }"
+    },
+    {
+      "name": "Capacity Bar",
+      "kind": "custom",
+      "refersTo": "capacity-bar",
+      "description": "Usage against its limit, magenta fill, warning in words from 70%.",
+      "html": "<div class=\"ds-cap\"><div class=\"ds-cap-row\"><span>Storage</span><span class=\"ds-cap-num\">342 GB of 469 GB</span></div><div class=\"ds-cap-track\"><span class=\"ds-cap-fill\"></span><span class=\"ds-cap-limit\"></span></div><p class=\"ds-cap-warn\">73% full, getting full</p></div>",
+      "css": ".ds-cap { font:400 0.875rem/1.45 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; color:var(--ink); width:300px; } .ds-cap-row { display:flex; justify-content:space-between; gap:12px; } .ds-cap-num { color:var(--mute); font-variant-numeric:tabular-nums; } .ds-cap-track { position:relative; margin-top:6px; height:10px; border:1px solid var(--line); border-radius:2px; background:var(--sheet); } .ds-cap-fill { position:absolute; top:0; bottom:0; left:0; width:73%; border-radius:2px; background:var(--mag); } .ds-cap-limit { position:absolute; right:-1px; top:-5px; bottom:-5px; border-right:2px solid var(--ink); } .ds-cap-warn { margin:6px 0 0; font-size:0.8125rem; font-weight:600; }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "Section tabs on app detail pages.",
+      "html": "<nav class=\"ds-tabs\"><a href=\"#\" aria-current=\"page\">Deployments</a><a href=\"#\">Previews</a><a href=\"#\">Domains</a><a href=\"#\">Variables</a></nav>",
+      "css": ".ds-tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); font-family:'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif; } .ds-tabs a { margin-bottom:-1px; border-bottom:3px solid transparent; padding:10px 12px; font-size:0.875rem; font-weight:600; color:var(--mute); text-decoration:none; } .ds-tabs a:hover { color:var(--ink); } .ds-tabs a[aria-current=page] { border-color:var(--mag); color:var(--ink); } .ds-tabs a:focus-visible { outline:2px solid var(--mag); outline-offset:2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Survey Sheet",
+    "overview": "The Parcel dashboard is drawn like an Ordnance Survey walking map. A magenta cover rail holds the navigation, the working area is white map ground ruled with fine grid lines, and every status is a line form explained by a Key: solid for live, dashed for on the way, broken for failed, dotted for stopped. A deploy is a route with waypoints (Queued, Building, Starting, Live) and a \"You are here\" marker. The world rejects the grey sidebar-and-cards hosting dashboard where status is a coloured dot and nothing else.\n\nDensity is operational but calm: one readable family, 15px body, bordered flat surfaces, and a single reversed ink plate that ranks what needs the user above everything else. The audience includes people who have never used a terminal, so every symbol carries plain words beside it and every number sits against its limit. The world is built for a small machine: one font family in three weights plus a mono, about 30 KB of gzipped script, no inline styles or scripts, and light and dark schemes driven by the operating system's preference.",
+    "keyCharacteristics": [
+      "Magenta cover rail on the left (a wrapping top band on phones); white map ground; ink text.",
+      "Status is a line form plus a word, never colour alone; status hues are reserved for deploy and service states.",
+      "One reversed \"Needs you\" plate per screen, carrying the next action.",
+      "Deploy progress is a route with waypoints and a you-are-here marker.",
+      "Capacity is a fixed-length bar with the limit drawn as a hard tick at its end.",
+      "Flat, hairline-bordered surfaces; shadow only on things that float (toasts, dialogs).",
+      "Atkinson Hyperlegible Next throughout; Atkinson Hyperlegible Mono only for identifiers, variables, commands and logs."
+    ],
+    "rules": [
+      {
+        "name": "The Line Form Rule",
+        "body": "Status is drawn as a line form and named in words: solid is live, dashed is on the way, broken is failed, dotted is stopped. A hue never carries status alone, and one symbol set serves every size.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reserved Survey Hues Rule",
+        "body": "Green, amber, red and the unreached grey mean deploy and service states and nothing else. A nearly full disk keeps its magenta fill and says \"getting full\" or \"nearly out of room\" in words.",
+        "section": "colors"
+      },
+      {
+        "name": "The Magenta Owns Navigation Rule",
+        "body": "Magenta marks Parcel's furniture and the next action (rail, primary button, focus, active tab, selection). Links are Waymark Blue.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Family Rule",
+        "body": "Atkinson Hyperlegible Next sets every word a person reads; mono is for strings a person might copy, never for decoration or headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Tables and capacity readouts use tabular numerals so columns of sizes and times align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sheet Rule",
+        "body": "Anything that lives on the page is flat and bordered; only toasts and dialogs cast a shadow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The One Plate Rule",
+        "body": "A screen carries at most one reversed ink plate, and it holds what needs the user with the next action on it. Further items list in a bordered strip joined beneath it.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do pair every status hue with its line form and a plain word: solid live, dashed on the way, broken failed, dotted stopped.",
+      "Do keep green, amber, red and the unreached grey for deploy and service states; warn about capacity in words over a magenta fill.",
+      "Do put what needs the user on the single reversed plate, with the next action as its primary button.",
+      "Do draw any multi-step progress as the route line with a \"You are here\" marker.",
+      "Do draw any usage against its limit with the capacity bar and its ink limit tick.",
+      "Do set every reading surface in Atkinson Hyperlegible Next; switch to mono only for strings a person might copy.",
+      "Do keep surfaces flat with 1px Grid Line borders, 8px controls and 10px containers.",
+      "Do define every new colour as a token in both light and dark schemes, and meet WCAG 2.2 AA contrast for text in both.",
+      "Do ship all styling through the stylesheet and classes; runtime values (bar widths, stagger delays) are set through the DOM, never as inline style attributes, so the strict CSP check passes.",
+      "Do keep chart series 2 dashed so series stay distinct without colour."
+    ],
+    "donts": [
+      "Don't show status as a coloured dot, badge or tint alone.",
+      "Don't use status hues for decoration, branding, capacity fills or chart series.",
+      "Don't add a second reversed plate, or reverse a panel for emphasis.",
+      "Don't give panels, rows or tables a shadow; elevation is for toasts and dialogs only.",
+      "Don't introduce a second display or text family, icon fonts, or glyph icons where a line form or a word will do.",
+      "Don't use magenta for links; links are Waymark Blue.",
+      "Don't add inline `<script>`, `<style>`, `style=\"\"` attributes or inline event handlers; the build fails on them.",
+      "Don't add a client dependency that pushes the gzipped script far past its current ~30 KB; the dashboard must stay comfortable on a Raspberry Pi."
+    ]
+  }
+}

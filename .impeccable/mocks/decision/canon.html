@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Parcel · Overview · Category standard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{--ink:#0A0A0A;--mute:#71717A;--line:#E4E4E7;--soft:#FAFAFA;--blue:#2563EB;--green:#16A34A;--amber:#D97706;--red:#DC2626}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font:14px/1.5 "Geist",system-ui,sans-serif;color:var(--ink);background:#fff;display:grid;grid-template-columns:240px 1fr}
+aside{border-right:1px solid var(--line);background:var(--soft);padding:18px 14px;display:flex;flex-direction:column;gap:2px}
+.brand{font-weight:600;font-size:16px;display:flex;gap:10px;align-items:center;padding:4px 10px 18px}
+aside a{color:#3F3F46;text-decoration:none;padding:7px 10px;border-radius:6px;font-weight:500}
+aside a.on{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.main{min-width:0}
+.top{display:flex;align-items:center;gap:12px;padding:14px 32px;border-bottom:1px solid var(--line)}
+.top h1{font-size:18px;font-weight:600;margin-right:auto}
+.search{width:280px;border:1px solid var(--line);border-radius:6px;padding:7px 12px;color:var(--mute)}
+.btn{background:var(--ink);color:#fff;border-radius:6px;padding:8px 14px;font-weight:500;border:0}
+.wrap{padding:24px 32px}
+.banner{border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;padding:12px 16px;display:flex;align-items:center;gap:12px;color:#7F1D1D}
+.banner a{margin-left:auto;color:#7F1D1D;font-weight:600}
+h2{font-size:14px;font-weight:600;margin:24px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.card{border:1px solid var(--line);border-radius:8px;padding:16px}
+.card .n{font-weight:600;font-size:15px;display:flex;align-items:center;gap:8px}
+.card .u{color:var(--mute);margin-top:2px}
+.card .m{color:var(--mute);margin-top:14px;font-size:13px;display:flex;justify-content:space-between}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+.dot.a{background:var(--amber)}.dot.r{background:var(--red)}.dot.g{background:#A1A1AA}
+table{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:8px}
+th{text-align:left;color:var(--mute);font-weight:500;padding:9px 14px;border-bottom:1px solid var(--line);background:var(--soft)}
+td{padding:10px 14px;border-bottom:1px solid var(--line)}
+.mono{font-family:ui-monospace,monospace;color:var(--mute);font-size:13px}
+</style></head><body>
+<aside><div class="brand"><svg width="22" height="22" viewBox="0 0 22 22"><rect x="1" y="5" width="20" height="15" rx="3" fill="#0A0A0A"/><path d="M11 5v15M1 10h20" stroke="#fff" stroke-width="1.6"/></svg>Parcel</div>
+ <a class="on" href="#">Overview</a><a href="#">Projects</a><a href="#">Databases</a><a href="#">Server</a><a href="#">Settings</a></aside>
+<div class="main">
+ <div class="top"><h1>Overview</h1><div class="search">Search…</div><button class="btn">New project</button></div>
+ <div class="wrap">
+  <div class="banner"><span class="dot r"></span>Deployment of <b>blog</b> failed: the app crashed on startup. Production is unaffected.<a href="#">View logs</a></div>
+  <h2>Projects</h2>
+  <div class="grid">
+   <div class="card"><div class="n"><span class="dot"></span>web</div><div class="u">web.example.com</div><div class="m"><span>main · 3f2a9c1</span><span>2h ago</span></div></div>
+   <div class="card"><div class="n"><span class="dot a"></span>shop</div><div class="u">shop.example.com</div><div class="m"><span>Building…</span><span>1m ago</span></div></div>
+   <div class="card"><div class="n"><span class="dot r"></span>blog</div><div class="u">blog.example.com</div><div class="m"><span>Failed · 8c41d0e</span><span>6m ago</span></div></div>
+   <div class="card"><div class="n"><span class="dot"></span>docs</div><div class="u">docs.example.com</div><div class="m"><span>2 previews</span><span>1d ago</span></div></div>
+   <div class="card"><div class="n"><span class="dot g"></span>old-landing</div><div class="u">No domain</div><div class="m"><span>Stopped</span><span>3w ago</span></div></div>
+   <div class="card"><div class="n"><span class="dot"></span>main-db</div><div class="u">PostgreSQL 17</div><div class="m"><span>Backup 3h ago</span><span>240 MB</span></div></div>
+  </div>
+  <h2>Recent deployments</h2>
+  <table><tr><th>Status</th><th>Project</th><th>Source</th><th>Created</th></tr>
+   <tr><td><span class="dot a"></span> Building</td><td>shop</td><td class="mono">main · 91be22f</td><td>1m ago</td></tr>
+   <tr><td><span class="dot r"></span> Failed</td><td>blog</td><td class="mono">main · 8c41d0e</td><td>6m ago</td></tr>
+   <tr><td><span class="dot"></span> Ready</td><td>web</td><td class="mono">main · 3f2a9c1</td><td>2h ago</td></tr>
+  </table>
+ </div>
+</div>
+</body></html>

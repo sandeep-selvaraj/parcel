@@ -1,0 +1,12 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [
+      ".impeccable/mocks/decision/challenger-guidemap.html",
+      ".impeccable/mocks/decision/assigned.html",
+      ".impeccable/mocks/decision/pick.html",
+      ".impeccable/mocks/decision/canon.html"
+    ],
+    "ignoreValues": []
+  }
+}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Parcel · Overview · Guide Map</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700&display=swap">
+<style>
+:root{--ground:#F5F1E4;--green:#8ED462;--yellow:#F5E211;--coral:#FF705D;--blue:#2BA0FF;--lilac:#EBC1FF;--ink:#2C2E2A;--mute:#55584F}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font:500 15px/1.45 "Schibsted Grotesk",system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+header{display:flex;align-items:center;gap:10px;padding:20px 36px}
+.brand{font-weight:700;font-size:22px;margin-right:22px;display:flex;gap:10px;align-items:center}
+.cap{display:inline-flex;align-items:center;gap:10px;border-radius:999px;padding:8px 8px 8px 16px;font-weight:700;font-size:14px;background:#fff;color:var(--ink);border:2px solid var(--ink)}
+.cap i{width:18px;height:18px;border-radius:50%;background:var(--ink)}
+.cap.on{background:var(--ink);color:#fff}.cap.on i{background:var(--yellow);order:-1;margin-left:-8px}
+.cap.y{background:var(--yellow);border-color:var(--yellow)}
+.right{margin-left:auto;display:flex;gap:10px}
+.search{background:#fff;border-radius:999px;padding:10px 18px;width:300px;color:var(--mute);font-size:14px}
+.map{display:grid;grid-template-columns:1.35fr 1fr;grid-template-rows:auto 1fr;gap:20px;padding:8px 36px 0;height:820px}
+.area{border-radius:48px 64px 40px 72px;padding:26px 30px;position:relative}
+.apps{background:var(--green);grid-row:1/3}
+.dbs{background:var(--blue);color:#06233D;border-radius:64px 40px 70px 44px}
+.srv{background:var(--lilac);border-radius:40px 70px 48px 60px}
+.area h2{font-size:34px;font-weight:700;letter-spacing:-.03em;line-height:.95;margin-bottom:6px}
+.area .sub{color:#2F4A21;margin-bottom:18px}
+.dbs .sub{color:#0B3558}.srv .sub{color:#4A2E57}
+.notice{background:var(--ink);color:#fff;border-radius:28px;padding:16px 20px;display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.notice .dot{width:14px;height:14px;border-radius:50%;background:var(--coral);flex:none}
+.notice p{flex:1}.notice p span{color:#D5D7CF}
+.notice .cap{border-color:var(--coral);background:var(--coral)}
+.list{background:#fff;border-radius:28px;padding:6px 8px}
+.item{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:14px;padding:12px 14px;border-bottom:1px solid #EDE9DA}
+.item:last-child{border-bottom:0}
+.item b{font-size:17px}
+.item .what{color:var(--mute);font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:5px 12px 5px 6px;font-weight:700;font-size:13px;min-width:112px}
+.pill i{width:16px;height:16px;border-radius:50%}
+.pill.live{background:#E3F6D6;color:#22501A}.pill.live i{background:#3C8A2A}
+.pill.go{background:#FFF9C2;color:#5E5600;flex-direction:row-reverse;justify-content:flex-end;padding:5px 6px 5px 12px}.pill.go i{border:3px dashed #8A7F00}
+.pill.fail{background:#FFE1DC;color:#8A2416}.pill.fail i{background:var(--coral);border-radius:3px}
+.pill.off{background:#EEECE4;color:#5E6058;flex-direction:row-reverse;justify-content:flex-end;padding:5px 6px 5px 12px}.pill.off i{border:3px solid #9A9C93}
+.mini{background:rgba(255,255,255,.75);border-radius:24px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.mini small{display:block;color:var(--mute);font-size:13px}
+.gauge{height:12px;border-radius:999px;background:rgba(255,255,255,.7);overflow:hidden;margin:6px 0 12px}
+.gauge u{display:block;height:100%;background:var(--ink);border-radius:999px}
+.srv .row{display:flex;justify-content:space-between;font-weight:700}
+.srv .row span{font-weight:500;color:#4A2E57;font-variant-numeric:tabular-nums}
+</style></head><body>
+<header>
+ <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28"><rect x="2" y="7" width="24" height="18" rx="6" fill="#2C2E2A"/><path d="M14 7v18M2 13h24" stroke="#F5E211" stroke-width="2.4"/></svg>Parcel</div>
+ <span class="cap on"><i></i>Overview</span><span class="cap">Apps</span><span class="cap">Databases</span><span class="cap">Server</span>
+ <div class="right"><div class="search">Find an app or database</div><span class="cap y">New project <i></i></span></div>
+</header>
+<div class="map">
+ <section class="area apps"><h2>Apps</h2><p class="sub">5 apps · 4 open to visitors</p>
+  <div class="notice"><span class="dot"></span><p>blog's new version crashed when it started. <span>Visitors still see the old one.</span></p><span class="cap">See what went wrong</span></div>
+  <div class="list">
+   <div class="item"><b>web</b><span class="what">web.example.com · deployed 2 hours ago</span><span class="pill live"><i></i>Open</span></div>
+   <div class="item"><b>shop</b><span class="what">Building a new version · step 2 of 4</span><span class="pill go"><i></i>On the way</span></div>
+   <div class="item"><b>blog</b><span class="what">Old version still open · failed 6 min ago</span><span class="pill fail"><i></i>Needs a look</span></div>
+   <div class="item"><b>docs</b><span class="what">docs.example.com · 2 previews to review</span><span class="pill live"><i></i>Open</span></div>
+   <div class="item"><b>old-landing</b><span class="what">Stopped 3 weeks ago</span><span class="pill off"><i></i>Closed</span></div>
+  </div>
+ </section>
+ <section class="area dbs"><h2>Databases</h2><p class="sub">2 running · backed up today</p>
+  <div class="mini"><div><b>main-db</b><small>PostgreSQL · last backup 3 hours ago</small></div><span class="pill live"><i></i>Open</span></div>
+  <div class="mini"><div><b>cache</b><small>Redis · used by shop and web</small></div><span class="pill live"><i></i>Open</span></div>
+ </section>
+ <section class="area srv"><h2>Server</h2><p class="sub">Healthy · Parcel 1.0.0, up to date</p>
+  <div class="row">Storage<span>74 of 120 GB</span></div><div class="gauge"><u style="width:62%"></u></div>
+  <div class="row">Memory<span>2.6 of 4 GB</span></div><div class="gauge"><u style="width:65%"></u></div>
+ </section>
+</div>
+</body></html>

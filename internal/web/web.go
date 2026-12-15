@@ -1,6 +1,7 @@
-// Package web serves the dashboard: a dependency-free single-page app
-// embedded in the binary. It talks to the same /api/v1 endpoints as the
-// CLI, authenticating with an API token kept in the browser.
+// Package web serves the dashboard: a single-page app built from web/
+// (Astro, Tailwind and Preact) and embedded in the binary. It talks to the
+// same /api/v1 endpoints as the CLI, authenticating with an API token kept
+// in the browser. Run `npm run build` in web/ to regenerate static/.
 package web
 
 import (
@@ -15,7 +16,8 @@ import (
 var files embed.FS
 
 // Handler serves static assets, and index.html for any other path so
-// client-side routes like /projects/web work on reload.
+// client-side routes like /apps/web work on reload. Files under /assets/
+// have content hashes in their names, so browsers may keep them forever.
 func Handler() http.Handler {
 	root, _ := fs.Sub(files, "static")
 	assets := http.FileServer(http.FS(root))
@@ -39,7 +41,11 @@ func Handler() http.Handler {
 				st, _ := f.Stat()
 				f.Close()
 				if st != nil && !st.IsDir() {
-					h.Set("Cache-Control", "no-cache")
+					if strings.HasPrefix(p, "/assets/") {
+						h.Set("Cache-Control", "public, max-age=31536000, immutable")
+					} else {
+						h.Set("Cache-Control", "no-cache")
+					}
 					assets.ServeHTTP(w, r)
 					return
 				}

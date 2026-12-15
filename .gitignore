@@ -6,3 +6,10 @@
 *.db-shm
 /parcel
 /parceld
+/web/node_modules/
+/web/.astro/
+
+# Impeccable machine-local state
+/.impeccable/hook.cache.json
+/.impeccable/questions/
+/.impeccable/review/

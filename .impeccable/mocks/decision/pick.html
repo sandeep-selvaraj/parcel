@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Parcel · Overview · Wayfinding</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700;800&display=swap">
+<style>
+:root{--slate:#1C2536;--slate2:#2A3550;--sign:#FFCC00;--ground:#EEF1F5;--ink:#1C2536;--mute:#4F5B70;--line:#D7DCE5;--live:#0E7A55;--fail:#C42F2F;--move:#9A6A00}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font:15px/1.45 "Public Sans",system-ui,sans-serif;color:var(--ink);background:var(--ground)}
+header{background:var(--slate);color:#fff;display:flex;align-items:center;gap:6px;padding:0 32px;height:64px}
+.brand{font-weight:800;font-size:20px;display:flex;align-items:center;gap:10px;margin-right:28px}
+nav a{color:#C8D0DE;text-decoration:none;font-weight:600;padding:21px 14px;display:inline-block;border-bottom:4px solid transparent}
+nav a.on{color:#fff;border-bottom-color:var(--sign)}
+.sp{margin-left:auto;display:flex;gap:12px;align-items:center}
+.search{width:300px;background:var(--slate2);border-radius:6px;padding:9px 14px;color:#AEB8CA;font-size:14px}
+.go{background:var(--sign);color:var(--slate);font-weight:800;border:0;border-radius:6px;padding:10px 16px;font-size:14px;display:flex;gap:8px;align-items:center}
+main{padding:28px 32px;display:grid;grid-template-columns:1fr 380px;gap:28px}
+.hello{grid-column:1/-1;display:flex;align-items:flex-end;gap:16px}
+.hello h1{font-size:30px;font-weight:800;letter-spacing:-.01em}
+.hello p{color:var(--mute);font-size:16px;margin-left:auto}
+.alert{background:#fff;border-radius:10px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:18px;padding:18px 20px;box-shadow:0 1px 2px rgba(28,37,54,.08),0 6px 18px rgba(28,37,54,.06)}
+.pict{width:44px;height:44px;border-radius:8px;display:grid;place-items:center;background:var(--fail)}
+.alert h2{font-size:18px;font-weight:700}
+.alert p{color:var(--mute)}
+.sign{background:var(--sign);color:var(--slate);font-weight:800;border-radius:6px;padding:10px 14px;display:inline-flex;gap:8px;align-items:center;white-space:nowrap;font-size:14px}
+.sign.q{background:#fff;border:2px solid var(--slate);padding:8px 12px}
+.board{margin-top:22px;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(28,37,54,.08)}
+.board h3{background:var(--slate);color:#fff;font-size:14px;letter-spacing:.04em;text-transform:uppercase;padding:12px 20px;display:flex;justify-content:space-between}
+.board h3 span{color:#AEB8CA;text-transform:none;letter-spacing:0;font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);text-align:left;padding:10px 20px;border-bottom:1px solid var(--line)}
+td{padding:13px 20px;border-bottom:1px solid var(--line);vertical-align:middle}
+.t{font-variant-numeric:tabular-nums;font-weight:700;width:80px}
+.app{font-weight:700;font-size:16px}
+.st{display:inline-flex;align-items:center;gap:8px;font-weight:700}
+.st i{width:12px;height:12px;display:inline-block}
+.st.l{color:var(--live)}.st.l i{background:var(--live);border-radius:50%}
+.st.m{color:var(--move)}.st.m i{border:3px solid var(--move);border-radius:50%;border-right-color:transparent}
+.st.f{color:var(--fail)}.st.f i{background:var(--fail);transform:rotate(45deg)}
+.next{text-align:right}
+.next .sign{padding:7px 12px;font-size:13px}
+aside{display:flex;flex-direction:column;gap:18px}
+.panel{background:#fff;border-radius:10px;padding:18px 20px;box-shadow:0 1px 2px rgba(28,37,54,.08)}
+.panel h3{font-size:16px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:10px}
+.row{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row span{color:var(--mute);font-variant-numeric:tabular-nums}
+.meter{height:8px;background:var(--ground);border-radius:4px;margin:2px 0 10px;overflow:hidden}
+.meter u{display:block;height:100%;background:var(--slate)}
+</style></head><body>
+<header>
+ <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" fill="none"><rect x="2" y="6" width="22" height="17" rx="3" stroke="#FFCC00" stroke-width="2.4"/><path d="M2 11h22M13 6v17" stroke="#FFCC00" stroke-width="2.4"/></svg>Parcel</div>
+ <nav><a class="on" href="#">Overview</a><a href="#">Apps</a><a href="#">Databases</a><a href="#">Server</a></nav>
+ <div class="sp"><div class="search">Search apps, databases, settings</div><button class="go"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="#1C2536" stroke-width="2.4"/></svg>New project</button></div>
+</header>
+<main>
+ <div class="hello"><h1>One app needs you</h1><p>4 apps live · 2 databases · server healthy</p></div>
+ <section>
+  <div class="alert"><div class="pict"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v10M11 17v2" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></div>
+   <div><h2>blog: the new version crashed when it started</h2><p>Nothing changed for visitors. The previous version is still live at blog.example.com.</p></div>
+   <div style="display:flex;gap:8px"><span class="sign q">Roll back</span><span class="sign">See what went wrong <svg width="16" height="12" viewBox="0 0 16 12"><path d="M1 6h13M9 1l5 5-5 5" stroke="#1C2536" stroke-width="2.4" fill="none"/></svg></span></div></div>
+  <div class="board"><h3>Deploys today <span>Newest first</span></h3>
+   <table><tr><th>Time</th><th>App</th><th>What happened</th><th>Status</th><th class="next">Next step</th></tr>
+    <tr><td class="t">18:42</td><td class="app">shop</td><td>Building the newest commit of main</td><td><span class="st m"><i></i>Building · 2 of 4</span></td><td class="next"><span class="sign">Watch it build →</span></td></tr>
+    <tr><td class="t">18:36</td><td class="app">blog</td><td>New version crashed on start</td><td><span class="st f"><i></i>Failed</span></td><td class="next"><span class="sign">See what went wrong →</span></td></tr>
+    <tr><td class="t">16:10</td><td class="app">web</td><td>Updated from GitHub (push to main)</td><td><span class="st l"><i></i>Live</span></td><td class="next"><span class="sign">Open web.example.com →</span></td></tr>
+    <tr><td class="t">11:05</td><td class="app">docs</td><td>Preview for “new pricing page”</td><td><span class="st l"><i></i>Preview live</span></td><td class="next"><span class="sign">Open preview →</span></td></tr>
+   </table></div>
+ </section>
+ <aside>
+  <div class="panel"><h3>Your server</h3>
+   <div class="row">Storage<span>74 of 120 GB</span></div><div class="meter"><u style="width:62%"></u></div>
+   <div class="row">Memory<span>2.6 of 4 GB</span></div><div class="meter"><u style="width:65%"></u></div>
+   <div class="row">Parcel version<span>1.0.0 · up to date</span></div>
+  </div>
+  <div class="panel"><h3>Databases</h3>
+   <div class="row"><b>main-db</b><span>PostgreSQL · backed up 3 h ago</span></div>
+   <div class="row"><b>cache</b><span>Redis · used by 2 apps</span></div>
+  </div>
+ </aside>
+</main>
+</body></html>

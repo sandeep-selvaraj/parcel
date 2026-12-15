@@ -1,0 +1,21 @@
+---
+import "../styles/global.css";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Parcel</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="dialogs"></div>
+    <script>
+      import { start } from "../app/main";
+      start(document.getElementById("app")!);
+    </script>
+  </body>
+</html>

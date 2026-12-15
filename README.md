@@ -105,7 +105,7 @@ Click **New project** on the dashboard, then pick a source:
 
 - **Git repository**: paste a public repository URL (GitHub, GitLab,
   Codeberg, Gitea…) and a branch. Parcel clones and builds it on the
-  server, which needs `git` installed. **Deploy latest** on the project
+  server, which needs `git` installed. **Deploy latest** on the app
   page builds the branch's newest commit.
 - **Docker image**: e.g. `nginx:alpine` or `ghcr.io/owner/app:tag`. The
   port is read from the image when it exposes one.
@@ -145,7 +145,7 @@ parcel system                               # server, disk, updates and upkeep
 parcel system prune                         # remove unused images and old build cache now
 ```
 
-The dashboard has the same charts under each project's **Metrics** tab and on
+The dashboard has the same charts under each app's **Usage** tab and on
 the **Server** page. Host CPU and memory are read from `/proc`, so they show
 on Linux only; apps and databases report theirs everywhere.
 
@@ -232,6 +232,23 @@ S3 and a webhook catcher, and checks deploys, previews, rollbacks, static
 sites, git-URL deploys, the GitHub App, databases, alerts, roles and the audit log, metrics and
 upkeep. `E2E_KEEP=1` keeps the work directory, `E2E_SKIP_DNS=1` skips the
 custom-domain check, and `E2E_SKIP_DB=1` skips databases.
+
+### Dashboard
+
+The dashboard lives in `web/` (Astro, Tailwind and Preact). Its build output,
+`internal/web/static`, is committed because `parceld` embeds it, and CI fails
+if it is out of date. With Node 22.23 or later:
+
+```bash
+cd web
+npm ci
+npm run dev      # http://localhost:4321, talking to a parceld on :7070
+npm run build    # writes internal/web/static; commit it with your change
+```
+
+`npm run dev` forwards `/api` to `http://127.0.0.1:7070` (set
+`PARCEL_DEV_API` to use another parceld). The server's content security
+policy allows no inline scripts or styles; the build checks for them.
 
 ## Roadmap
 

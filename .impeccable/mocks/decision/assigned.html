@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Parcel · Overview · Survey Sheet</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Atkinson+Hyperlegible+Mono:wght@400&display=swap">
+<style>
+:root{--mag:#B4155F;--mag-d:#8E0D4A;--ink:#1E2430;--mute:#5A6272;--line:#E3E1E6;--ground:#FFFFFF;--tint:#F7F4F6;--live:#3F9C4A;--move:#C77A1E;--fail:#D6363C;--info:#2F7FC1}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font:15px/1.45 "Atkinson Hyperlegible Next",system-ui,sans-serif;color:var(--ink);background:var(--ground);display:grid;grid-template-columns:232px 1fr}
+.rail{background:var(--mag);color:#fff;padding:22px 16px;display:flex;flex-direction:column;gap:4px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;padding:0 10px 22px}
+.brand svg{flex:none}
+.rail a{color:#FBE3EE;text-decoration:none;padding:9px 12px;border-radius:7px;display:flex;align-items:center;gap:10px;font-weight:600}
+.rail a.on{background:#fff;color:var(--mag-d)}
+.rail .who{margin-top:auto;font-size:13px;color:#F6CADD;padding:0 12px}
+.main{display:grid;grid-template-rows:auto 1fr;min-width:0}
+.top{display:flex;align-items:center;gap:14px;padding:18px 32px;border-bottom:1px solid var(--line)}
+.top h1{font-size:24px;font-weight:700;margin-right:auto}
+.search{width:360px;padding:9px 14px;border:1px solid #CFCBD3;border-radius:8px;color:var(--mute);font-size:14px}
+.btn{padding:9px 16px;border-radius:8px;font-weight:700;font-size:14px;border:1px solid #CFCBD3;background:#fff;color:var(--ink)}
+.btn.p{background:var(--mag);border-color:var(--mag);color:#fff}
+.body{display:grid;grid-template-columns:1fr 360px;gap:28px;padding:24px 32px;overflow:hidden}
+.plate{background:var(--ink);color:#fff;border-radius:10px;padding:18px 20px;display:flex;gap:16px;align-items:center}
+.plate b{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#FFB7BA}
+.plate p{font-size:16px;margin-top:3px}
+.plate p span{color:#C9CDD6}
+.plate .acts{margin-left:auto;display:flex;gap:8px;white-space:nowrap;flex:none}
+.plate .btn{background:transparent;color:#fff;border-color:#59607A}
+.plate .btn.w{background:#fff;color:var(--ink);border-color:#fff}
+h2{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:26px 0 10px}
+.route{border:1px solid var(--line);border-radius:10px;padding:16px 20px}
+.route .head{display:flex;gap:10px;align-items:baseline}
+.route .head strong{font-size:17px}
+.route .head span{color:var(--mute);font-size:14px}
+.stops{display:grid;grid-template-columns:repeat(4,1fr);margin-top:16px;position:relative}
+.stops:before{content:"";position:absolute;left:8px;right:calc(25% - 8px);top:8px;border-top:3px dashed var(--move)}
+.stops:after{content:"";position:absolute;left:8px;width:calc(25% + 0px);top:8px;border-top:3px solid var(--live)}
+.stop{position:relative;font-size:13px;color:var(--mute);padding-top:26px}
+.stop i{position:absolute;top:0;left:0;width:19px;height:19px;border-radius:50%;background:#fff;border:3px solid var(--mute);z-index:1}
+.stop.done i{border-color:var(--live);background:var(--live)}
+.stop.here i{border-color:var(--move);background:#fff;box-shadow:0 0 0 5px #F6E3C9}
+.stop.here{color:var(--ink);font-weight:700}
+.stop.here small{display:block;font-weight:400;color:#8A4F0B}
+table{width:100%;border-collapse:collapse}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td:first-child{padding-left:0;width:44px}
+.nm{font-weight:700;font-size:16px}
+.sen{color:var(--mute);font-size:14px}
+.url{color:var(--info);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.when{color:var(--mute);font-size:13px;text-align:right;white-space:nowrap}
+.sym{display:block;width:34px;height:0;border-top:4px solid var(--live)}
+.sym.mv{border-top-style:dashed;border-color:var(--move)}
+.sym.fl{border:0;height:4px;background:linear-gradient(90deg,var(--fail) 0 40%,transparent 40% 60%,var(--fail) 60%)}
+.sym.off{border-top:4px dotted #A3A8B3}
+aside{display:flex;flex-direction:column;gap:18px}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:#fff}
+.card h3{font-size:15px;margin-bottom:10px}
+.key li{list-style:none;display:grid;grid-template-columns:44px 1fr;align-items:center;gap:6px;font-size:14px;padding:4px 0}
+.key ul{padding:0}
+.cap{margin-top:12px}
+.cap .row{display:flex;justify-content:space-between;font-size:14px}
+.cap .row span{color:var(--mute);font-variant-numeric:tabular-nums}
+.bar{height:10px;background:var(--tint);border-radius:2px;margin-top:6px;position:relative;border:1px solid #E7DDE3}
+.bar u{position:absolute;inset:0 auto 0 0;background:var(--mag);border-radius:2px}
+.bar:after{content:"";position:absolute;right:-1px;top:-5px;bottom:-5px;border-right:2px solid var(--ink)}
+.db{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.db:first-of-type{border-top:0}
+.db b{font-size:15px}
+.db small{display:block;color:var(--mute);font-size:13px}
+</style></head><body>
+<nav class="rail">
+ <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" fill="none"><rect x="2" y="6" width="22" height="17" rx="3" stroke="#fff" stroke-width="2"/><path d="M2 11h22M13 6v17" stroke="#fff" stroke-width="2"/></svg>Parcel</div>
+ <a class="on" href="#">Overview</a><a href="#">Apps</a><a href="#">Databases</a><a href="#">Server</a><a href="#">People</a>
+ <div class="who">Signed in as sam@example.com · Owner</div>
+</nav>
+<div class="main">
+ <header class="top"><h1>Overview</h1><div class="search">Find an app, database or setting</div><button class="btn p">New project</button></header>
+ <div class="body">
+  <section>
+   <div class="plate"><span class="sym fl" style="width:34px"></span><div><b>Needs you</b><p>blog's latest deploy crashed when it started. <span>The previous version is still live.</span></p></div><div class="acts"><button class="btn">Roll back</button><button class="btn w">See what went wrong</button></div></div>
+   <h2>On the way</h2>
+   <div class="route"><div class="head"><strong>shop</strong><span>deploying the newest commit of main · started 1 min ago</span></div>
+    <div class="stops"><div class="stop done"><i></i>Queued</div><div class="stop here"><i></i>Building<small>You are here · step 2 of 4</small></div><div class="stop"><i></i>Starting</div><div class="stop"><i></i>Live</div></div>
+   </div>
+   <h2>Apps</h2>
+   <table>
+    <tr><td><span class="sym"></span></td><td><div class="nm">web</div><div class="sen">Live and answering normally</div></td><td><span class="url">web.example.com</span></td><td class="when">Deployed 2 hours ago</td></tr>
+    <tr><td><span class="sym mv"></span></td><td><div class="nm">shop</div><div class="sen">Building a new version; the current one keeps serving</div></td><td><span class="url">shop.example.com</span></td><td class="when">Started 1 min ago</td></tr>
+    <tr><td><span class="sym fl"></span></td><td><div class="nm">blog</div><div class="sen">New version failed to start; old version still live</div></td><td><span class="url">blog.example.com</span></td><td class="when">Failed 6 min ago</td></tr>
+    <tr><td><span class="sym"></span></td><td><div class="nm">docs</div><div class="sen">Live, with 2 previews open for review</div></td><td><span class="url">docs.example.com</span></td><td class="when">Deployed yesterday</td></tr>
+    <tr><td><span class="sym off"></span></td><td><div class="nm">old-landing</div><div class="sen">Stopped; nothing is running</div></td><td><span class="sen">no address</span></td><td class="when">Stopped 3 weeks ago</td></tr>
+   </table>
+  </section>
+  <aside>
+   <div class="card key"><h3>Key</h3><ul>
+    <li><span class="sym"></span>Live: running and reachable</li>
+    <li><span class="sym mv"></span>On the way: building or starting</li>
+    <li><span class="sym fl"></span>Failed: needs a look</li>
+    <li><span class="sym off"></span>Stopped</li></ul></div>
+   <div class="card"><h3>This server</h3>
+    <div class="cap"><div class="row">Storage<span>74 of 120 GB</span></div><div class="bar"><u style="width:62%"></u></div></div>
+    <div class="cap"><div class="row">Memory<span>2.6 of 4 GB</span></div><div class="bar"><u style="width:65%"></u></div></div>
+    <div class="cap"><div class="row">Parcel<span>1.0.0 · up to date</span></div></div>
+   </div>
+   <div class="card"><h3>Databases</h3>
+    <div class="db"><span class="sym"></span><div><b>main-db</b><small>PostgreSQL · backed up 3 hours ago</small></div></div>
+    <div class="db"><span class="sym"></span><div><b>cache</b><small>Redis · used by shop and web</small></div></div>
+   </div>
+  </aside>
+ </div>
+</div>
+</body></html>

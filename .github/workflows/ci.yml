@@ -41,8 +41,28 @@ jobs:
       - name: shellcheck
         run: shellcheck -S warning install.sh scripts/e2e.sh
 
-      - name: Dashboard JS syntax
-        run: node --check internal/web/static/app.js
+  dashboard:
+    name: Dashboard build is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build
+        working-directory: web
+        run: npm ci && npm run build
+
+      # parceld embeds internal/web/static, so the built files are committed.
+      - name: Committed output matches the source
+        run: |
+          if [ -n "$(git status --porcelain -- internal/web/static)" ]; then
+            git status --short -- internal/web/static
+            echo "Run npm run build in web/ and commit internal/web/static."; exit 1
+          fi
 
   build:
     name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
