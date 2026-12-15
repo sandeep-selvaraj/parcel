@@ -381,20 +381,23 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
 
 export { cx };
 
-// BrandMark is Parcelus's head (a taped box with eyes) drawn in
-// currentColor, for the rail and sign-in screen. The full mascot lives in
+// BrandMark is Parcelus's head (a taped box with eyes) as a solid glyph in
+// currentColor, for the rail and sign-in screen. Faces are separated by
+// gaps rather than outlines, and the tape and eyes are cut out, so it sits
+// on any background in one colour. The full mascot lives in
 // docs/brand/parcelus.svg.
 export const BrandMark = ({ size = 28 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <g stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-      <path d="M5 12.5h16V28H5Z" />
-      <path d="M5 12.5 10 7.5h16l-5 5" />
-      <path d="M21 12.5l5-5V23l-5 5" />
-      <circle cx="9.9" cy="19.8" r="2.3" />
-      <circle cx="16.1" cy="19.8" r="2.3" />
-    </g>
-    <path d="M11.6 12.5l5-5h2.6l-5 5ZM11.6 12.5h2.6v3.4h-2.6Z" fill="currentColor" />
-    <circle cx="9.5" cy="20" r="1.1" fill="currentColor" />
-    <circle cx="15.7" cy="20" r="1.1" fill="currentColor" />
+  <svg width={size} height={size} viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d={BRAND_FRONT} />
+    <path opacity=".72" d={BRAND_LID} />
+    <path opacity=".45" d={BRAND_SIDE} />
+    <circle cx="8.3" cy="19.6" r="1.25" />
+    <circle cx="14.7" cy="19.6" r="1.25" />
   </svg>
 );
+
+// Shared with web/public/favicon.svg and docs/brand/parcelus-icon.svg.
+const BRAND_FRONT =
+  "M4 12H11V15.6H13.4V12H20V28H4ZM6.2 19.2a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0ZM12.6 19.2a2.8 2.8 0 1 0 5.6 0a2.8 2.8 0 1 0-5.6 0Z";
+const BRAND_LID = "M5.5 10.5 9.5 6.5H16.5L12.5 10.5ZM14.9 10.5 18.9 6.5H26L22 10.5Z";
+const BRAND_SIDE = "M21.5 12 25.5 8V24L21.5 28Z";

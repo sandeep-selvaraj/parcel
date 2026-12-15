@@ -294,8 +294,8 @@ Gently rounded and consistent: controls at 8px (md), panels, tables, the plate, 
 Parcel's mascot is **Parcelus**: a classical marble bust whose head is a taped cardboard box, with cartoon eyes and a small smile. It is drawn like an old engraving (hatching and cross-hatching on a ruled grey ground) inside a rounded tile, with Cover Magenta used once, for the tape. The joke is the point: a monument to shipping things. It is an original character; never swap in a real person's likeness.
 
 - **Full mascot** (`docs/brand/parcelus.svg`, served as `/parcelus.svg`): the sign-in panel, the first-run "No apps yet" state, the README. Use it at 96px or larger; below that the engraving turns to noise.
-- **App icon and favicon** (`docs/brand/parcelus-icon.svg`, `web/public/favicon.svg`): the box head alone, white with an ink outline on a magenta tile, tape in magenta. Holds up at 16px.
-- **Line mark** (`BrandMark` in `web/src/app/ui.tsx`): the box head in `currentColor` strokes, for the magenta rail and the sign-in header beside the "Parcel" wordmark in Atkinson Hyperlegible Next 700.
+- **Mark** (`BrandMark` in `web/src/app/ui.tsx`): the box head as a solid one-colour glyph in `currentColor`. Faces are split by gaps, not outlines (front solid, lid 72%, side 45%), and the tape and eyes are cut out, so the background shows through and it sits on magenta, paper or ink alike. Used in the rail and the sign-in header beside the "Parcel" wordmark in Atkinson Hyperlegible Next 700.
+- **App icon and favicon** (`docs/brand/parcelus-icon.svg`, `web/public/favicon.svg`): the same glyph in white on a magenta tile. Holds up at 16px.
 
 The mascot appears in welcoming, low-stakes moments only. It never decorates errors, the "Needs you" plate or anything about lost data.
 
