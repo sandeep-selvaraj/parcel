@@ -232,3 +232,8 @@ S3 and a webhook catcher, and checks deploys, previews, rollbacks, static
 sites, git-URL deploys, the GitHub App, databases, alerts, roles and the audit log, metrics and
 upkeep. `E2E_KEEP=1` keeps the work directory, `E2E_SKIP_DNS=1` skips the
 custom-domain check, and `E2E_SKIP_DB=1` skips databases.
+
+## Roadmap
+
+What comes after the MVP (multi-node, GitLab/Gitea, cron jobs, `parcel.json`,
+templates and more) is in [ROADMAP.md](ROADMAP.md).
