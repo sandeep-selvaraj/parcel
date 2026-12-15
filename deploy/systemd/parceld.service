@@ -1,0 +1,39 @@
+[Unit]
+Description=Parcel daemon (self-hosted deployments)
+Documentation=https://github.com/parcelhq/parcel
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=parcel
+Group=parcel
+# Membership in the docker group lets parceld manage containers. Note that
+# this is effectively root on the host; keep the API bound to localhost or
+# behind Caddy with auth.
+SupplementaryGroups=docker
+EnvironmentFile=-/etc/parcel/parceld.env
+ExecStart=/usr/local/bin/parceld
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=30
+
+# State lives in /var/lib/parcel (created and chowned by systemd).
+StateDirectory=parcel
+StateDirectoryMode=0750
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/parcel
+
+[Install]
+WantedBy=multi-user.target

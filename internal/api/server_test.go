@@ -19,16 +19,21 @@ func TestHealthz(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	tests := []struct {
 		name       string
-		pingErr    error
+		dbErr      error
+		dockerErr  error
 		wantCode   int
 		wantStatus string
 	}{
-		{"healthy", nil, http.StatusOK, "ok"},
-		{"db down", errors.New("disk I/O error"), http.StatusServiceUnavailable, "degraded"},
+		{"healthy", nil, nil, http.StatusOK, "ok"},
+		{"db down", errors.New("disk I/O error"), nil, http.StatusServiceUnavailable, "degraded"},
+		{"docker down", nil, errors.New("docker unreachable"), http.StatusServiceUnavailable, "degraded"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := New(fakePinger{tt.pingErr}, log).Handler()
+			h := New(map[string]Pinger{
+				"database": fakePinger{tt.dbErr},
+				"docker":   fakePinger{tt.dockerErr},
+			}, log).Handler()
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, httptest.NewRequest("GET", "/healthz", nil))
 
@@ -42,6 +47,12 @@ func TestHealthz(t *testing.T) {
 			if body.Status != tt.wantStatus {
 				t.Fatalf("status = %q, want %q", body.Status, tt.wantStatus)
 			}
+			if tt.dockerErr != nil && body.Checks["docker"] != tt.dockerErr.Error() {
+				t.Fatalf("docker check = %q, want the error message", body.Checks["docker"])
+			}
+			if tt.dockerErr != nil && body.Checks["database"] != "ok" {
+				t.Fatalf("database check = %q, want ok", body.Checks["database"])
+			}
 		})
 	}
 }
@@ -49,7 +60,7 @@ func TestHealthz(t *testing.T) {
 func TestHealthzRejectsWrongMethod(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	rec := httptest.NewRecorder()
-	New(fakePinger{}, log).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/healthz", nil))
+	New(map[string]Pinger{"database": fakePinger{}}, log).Handler().ServeHTTP(rec, httptest.NewRequest("POST", "/healthz", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("code = %d, want 405", rec.Code)
 	}

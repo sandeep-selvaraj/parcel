@@ -1,0 +1,43 @@
+version: 2
+
+project_name: parcel
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: parceld
+    main: ./cmd/parceld
+    binary: parceld
+    env:
+      - CGO_ENABLED=0 # pure-Go SQLite; static binaries for any Linux
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/parcelhq/parcel/internal/version.Version={{ .Version }}
+      - -X github.com/parcelhq/parcel/internal/version.Commit={{ .ShortCommit }}
+
+archives:
+  - id: parceld
+    ids: [parceld]
+    # install.sh downloads parceld_linux_<arch>.tar.gz
+    name_template: "parceld_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    files:
+      - deploy/systemd/parceld.service
+      - deploy/parceld.env.example
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]
+
+release:
+  draft: true

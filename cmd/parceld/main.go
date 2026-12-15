@@ -14,9 +14,13 @@ import (
 
 	"github.com/parcelhq/parcel/internal/api"
 	"github.com/parcelhq/parcel/internal/config"
+	"github.com/parcelhq/parcel/internal/runtime"
 	"github.com/parcelhq/parcel/internal/store"
 	"github.com/parcelhq/parcel/internal/version"
 )
+
+// appNetwork is the bridge network app and service containers share.
+const appNetwork = "parcel"
 
 func main() {
 	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version") {
@@ -56,9 +60,22 @@ func run(log *slog.Logger) error {
 	defer st.Close()
 	schema, _ := st.SchemaVersion(ctx)
 
+	docker, err := runtime.NewDocker(cfg.DockerHost)
+	if err != nil {
+		return err
+	}
+	// Docker may still be starting at boot; keep running and let /healthz
+	// report it rather than crash-looping under systemd.
+	if err := docker.EnsureNetwork(ctx, appNetwork); err != nil {
+		log.Warn("docker not ready; app deploys will fail until it is", "err", err)
+	}
+
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           api.New(st, log).Handler(),
+		Addr: cfg.Listen,
+		Handler: api.New(map[string]api.Pinger{
+			"database": st,
+			"docker":   docker,
+		}, log).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

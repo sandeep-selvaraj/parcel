@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/parcelhq/parcel/internal/version"
@@ -18,13 +19,14 @@ type Pinger interface {
 
 // Server holds the API's dependencies.
 type Server struct {
-	db  Pinger
-	log *slog.Logger
+	checks map[string]Pinger
+	log    *slog.Logger
 }
 
-// New returns a Server using db for health checks.
-func New(db Pinger, log *slog.Logger) *Server {
-	return &Server{db: db, log: log}
+// New returns a Server. checks maps a dependency name (e.g. "database",
+// "docker") to its health check; /healthz fails if any of them fails.
+func New(checks map[string]Pinger, log *slog.Logger) *Server {
+	return &Server{checks: checks, log: log}
 }
 
 // Handler returns the root HTTP handler.
@@ -44,12 +46,22 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 
-	resp := healthResponse{Status: "ok", Checks: map[string]string{"database": "ok"}}
+	names := make([]string, 0, len(s.checks))
+	for name := range s.checks {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	resp := healthResponse{Status: "ok", Checks: make(map[string]string, len(names))}
 	code := http.StatusOK
-	if err := s.db.Ping(ctx); err != nil {
-		resp.Status = "degraded"
-		resp.Checks["database"] = err.Error()
-		code = http.StatusServiceUnavailable
+	for _, name := range names {
+		if err := s.checks[name].Ping(ctx); err != nil {
+			resp.Status = "degraded"
+			resp.Checks[name] = err.Error()
+			code = http.StatusServiceUnavailable
+			continue
+		}
+		resp.Checks[name] = "ok"
 	}
 	writeJSON(w, code, resp)
 }
