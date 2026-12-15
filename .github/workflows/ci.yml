@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: Unit tests
+        run: go test -race -count=1 ./...
+
+      - name: Docker integration tests
+        run: go test -count=1 -tags=integration ./internal/runtime
+
+      - name: shellcheck
+        run: shellcheck -S warning install.sh scripts/e2e.sh
+
+      - name: Dashboard JS syntax
+        run: node --check internal/web/static/app.js
+
+  build:
+    name: Build (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 } # Raspberry Pi 4/5, ARM VPS
+          - { goos: darwin, goarch: arm64 } # CLI on Apple silicon
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -o out/ ./cmd/parcel
+          if [ "$GOOS" = linux ]; then go build -trimpath -o out/ ./cmd/parceld; fi
+          ls -la out/
+
+  e2e:
+    name: End-to-end (Docker + Caddy)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Pre-pull images
+        run: |
+          docker pull -q caddy:2
+          docker pull -q node:22-alpine
+      - name: Run scripts/e2e.sh
+        run: scripts/e2e.sh

@@ -21,6 +21,7 @@ PARCEL_REPO="${PARCEL_REPO:-parcelhq/parcel}"
 PARCEL_VERSION="${PARCEL_VERSION:-latest}"
 PARCEL_APPS_DOMAIN="${PARCEL_APPS_DOMAIN:-}"
 PARCEL_TARBALL="${PARCEL_TARBALL:-}"
+# shellcheck disable=SC2034 # read in install_railpack (shellcheck 0.12 misses it)
 PARCEL_SKIP_RAILPACK="${PARCEL_SKIP_RAILPACK:-}"
 
 BIN_PATH=/usr/local/bin/parceld
