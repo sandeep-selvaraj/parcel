@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 338" role="img" aria-labelledby="pw">
+ <title id="pw">Parcel</title>
+ <style>.wm{fill:#1e2430}@media (prefers-color-scheme:dark){.wm{fill:#e9ebef}}</style>
+ <g transform="translate(30 0)">
+ <defs>
+  <pattern id="p-bg" width="3.2" height="10" patternUnits="userSpaceOnUse"><path d="M1.6 0V10" stroke="#bdbdbd" stroke-width=".8"/></pattern>
+  <pattern id="p-h1" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V5" stroke="#2b2b2b" stroke-width=".9"/></pattern>
+  <pattern id="p-h2" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V3" stroke="#222" stroke-width="1.1"/></pattern>
+  <pattern id="p-hx" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V3M0 0H3" stroke="#1d1d1d" stroke-width="1"/></pattern>
+  <pattern id="p-hh" width="6" height="3.4" patternUnits="userSpaceOnUse"><path d="M0 1.7H6" stroke="#2b2b2b" stroke-width=".9"/></pattern>
+  <clipPath id="p-tile"><rect width="240" height="240" rx="58"/></clipPath>
+ </defs>
+ <g clip-path="url(#p-tile)">
+  <rect width="240" height="240" fill="#f3f3f3"/>
+  <rect width="240" height="240" fill="url(#p-bg)"/>
+  <!-- cast shadow behind the bust -->
+  <path d="M176 150c26 12 40 40 40 100h-30Z" fill="url(#p-h1)" opacity=".45"/>
+
+  <!-- plinth -->
+  <path d="M70 226h100v24H70Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.4"/>
+  <path d="M70 226h100v24H70Z" fill="url(#p-hh)"/>
+  <path d="M146 226h24v24h-24Z" fill="url(#p-hx)"/>
+  <path d="M62 218h116v10H62Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.4"/>
+  <path d="M158 218h20v10h-20Z" fill="url(#p-h2)"/>
+
+  <!-- draped shoulders -->
+  <path d="M48 218c0-38 30-62 72-64 42 2 72 26 72 64Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.6"/>
+  <path d="M148 158c28 10 42 34 44 60h-26c-2-24-8-42-18-60Z" fill="url(#p-h2)"/>
+  <path d="M52 206c2-12 6-22 12-30 4 14 4 28 2 42H50Z" fill="url(#p-h1)"/>
+  <path d="M70 176c20 10 44 30 54 42M84 166c18 12 34 30 44 52M104 158c14 18 24 38 30 60M62 192c14 6 26 16 34 26" fill="none" stroke="#1c1c1c" stroke-width="1.8"/>
+  <path d="M138 160c6 16 10 36 12 58" fill="none" stroke="#1c1c1c" stroke-width="1.6"/>
+
+  <!-- neck -->
+  <path d="M104 136h30v24c-9 4-21 4-30 0Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.2"/>
+  <path d="M121 138h13v20c-4 2-9 2-13 1Z" fill="url(#p-h2)"/>
+
+  <!-- box head: front, lid, side -->
+  <path d="M70 64h82v76H70Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M70 64l18-18h82l-18 18Z" fill="#fff" stroke="#1c1c1c" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M70 64l18-18h82l-18 18Z" fill="url(#p-h1)" opacity=".55"/>
+  <path d="M152 64l18-18v76l-18 18Z" fill="url(#p-hx)" stroke="#1c1c1c" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- shading along the front's right edge, and a crease -->
+  <path d="M140 64h12v76h-12Z" fill="url(#p-h1)" opacity=".6"/>
+  <path d="M74 132l14-4" stroke="#1c1c1c" stroke-width="1.2"/>
+  <!-- tape over the lid and down the front -->
+  <path d="M106 64l18-18h11l-18 18Z" fill="#b4155f"/>
+  <path d="M106 64h11v17h-11Z" fill="#b4155f"/>
+
+  <!-- face -->
+  <circle cx="94" cy="98" r="14" fill="#fff" stroke="#111" stroke-width="3.2"/>
+  <circle cx="128" cy="98" r="14" fill="#fff" stroke="#111" stroke-width="3.2"/>
+  <circle cx="91" cy="99" r="5.5" fill="#111"/><circle cx="125" cy="99" r="5.5" fill="#111"/>
+  <circle cx="92.5" cy="97" r="1.6" fill="#fff"/><circle cx="126.5" cy="97" r="1.6" fill="#fff"/>
+  <path d="M98 124c8 7 20 7 28 0" fill="none" stroke="#1c1c1c" stroke-width="3" stroke-linecap="round"/>
+ </g>
+ </g>
+ <!-- "Parcel" set in Atkinson Hyperlegible Next Bold, converted to outlines -->
+ <path class="wm" transform="translate(20.29 330) scale(0.088 -0.088)" d="M60 0L60 668L347 668Q419 668 478 645.5Q537 623 572 575.5Q607 528 607 452Q607 377 572 329Q537 281 478 259Q419 237 347 237L206 237L206 0ZM206 361L344 361Q391 361 422.5 381.5Q454 402 454 452Q454 502 422.5 523Q391 544 344 544L206 544ZM825 -12Q778 -12 739 5.5Q700 23 677 55.5Q654 88 654 133Q654 192 695 228Q736 264 812 283.5Q888 303 989 311L989 325Q989 370 965 391.5Q941 413 896 413Q862 413 837.5 397Q813 381 805 350L686 392Q709 443 765.5 476Q822 509 902 509Q1009 509 1065.5 461.5Q1122 414 1122 303L1122 193Q1122 159 1124 122.5Q1126 86 1130 54Q1134 22 1139 0L1010 0L991 62Q965 23 922.5 5.5Q880 -12 825 -12ZM875 85Q907 85 933 96Q959 107 974 133Q989 159 989 204L989 225Q898 218 848 200Q798 182 798 142Q798 116 819.5 100.5Q841 85 875 85ZM1238 0L1238 496L1346 496L1373 405Q1390 443 1413 466.5Q1436 490 1467 500Q1498 510 1537 509L1537 369Q1482 375 1447 363Q1412 351 1394.5 321.5Q1377 292 1377 243L1377 0ZM1836 -12Q1756 -12 1700.5 21Q1645 54 1616 113.5Q1587 173 1587 250Q1587 327 1618.5 385.5Q1650 444 1706.5 476.5Q1763 509 1838 509Q1881 509 1922.5 496.5Q1964 484 1998.5 456Q2033 428 2055 382L1937 340Q1925 371 1900 385Q1875 399 1844 399Q1815 399 1788.5 384.5Q1762 370 1745.5 337Q1729 304 1729 249Q1729 194 1746 160.5Q1763 127 1789 112.5Q1815 98 1844 98Q1878 98 1901.5 111.5Q1925 125 1939 148L2054 106Q2030 64 1994.5 37.5Q1959 11 1918 -0.5Q1877 -12 1836 -12ZM2363 -12Q2283 -12 2223 20Q2163 52 2130 111Q2097 170 2097 250Q2097 329 2132.5 387Q2168 445 2227.5 477Q2287 509 2358 509Q2418 509 2466.5 486.5Q2515 464 2548 424Q2581 384 2596.5 329.5Q2612 275 2607 211L2234 211Q2240 180 2252.5 158.5Q2265 137 2282 123.5Q2299 110 2319.5 104Q2340 98 2360 98Q2396 98 2422 109Q2448 120 2463 137L2576 97Q2540 42 2483 15Q2426 -12 2363 -12ZM2233 298L2476 298Q2475 331 2459.5 354.5Q2444 378 2419 391Q2394 404 2361 404Q2332 404 2305 393.5Q2278 383 2259.5 360.5Q2241 338 2233 298ZM2839 0Q2781 0 2747 10.5Q2713 21 2698 50.5Q2683 80 2683 136L2683 708L2823 708L2823 170Q2823 136 2836 125.5Q2849 115 2887 115L2928 115L2928 0Z"/>
+</svg>
