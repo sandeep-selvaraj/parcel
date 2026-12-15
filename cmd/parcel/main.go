@@ -500,7 +500,7 @@ func cmdEnv(args []string) error {
 			}
 			fmt.Printf("Set %s (%s)\n", k, scope)
 		}
-		fmt.Println("Redeploy to apply: parcel deploy")
+		fmt.Println(applyHint(scope))
 	case "rm", "remove", "unset":
 		if len(pos) == 0 {
 			return errors.New("usage: parcel env rm KEY")
@@ -511,7 +511,7 @@ func cmdEnv(args []string) error {
 			}
 			fmt.Printf("Removed %s (%s)\n", k, scope)
 		}
-		fmt.Println("Redeploy to apply: parcel deploy")
+		fmt.Println(applyHint(scope))
 	default:
 		return fmt.Errorf("unknown env command %q: use ls, set or rm", sub)
 	}
@@ -627,4 +627,12 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n-1] + "…"
+}
+
+// applyHint tells the user how to make env changes take effect.
+func applyHint(scope string) string {
+	if scope == "preview" {
+		return "Apply to a live preview with: parcel redeploy --preview <key> (no rebuild)"
+	}
+	return "Apply with: parcel redeploy (no rebuild)"
 }
