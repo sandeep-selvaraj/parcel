@@ -20,11 +20,23 @@ builds:
       - -s -w
       - -X github.com/sandeep-selvaraj/parcel/internal/version.Version={{ .Version }}
       - -X github.com/sandeep-selvaraj/parcel/internal/version.Commit={{ .ShortCommit }}
+  - id: parcel
+    main: ./cmd/parcel
+    binary: parcel
+    env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/sandeep-selvaraj/parcel/internal/version.Version={{ .Version }}
+      - -X github.com/sandeep-selvaraj/parcel/internal/version.Commit={{ .ShortCommit }}
 
 archives:
   - id: parceld
-    ids: [parceld]
-    # install.sh downloads parceld_linux_<arch>.tar.gz
+    ids: [parceld, parcel]
+    # install.sh downloads parceld_linux_<arch>.tar.gz; it holds parceld and parcel
     name_template: "parceld_{{ .Os }}_{{ .Arch }}"
     formats: [tar.gz]
     files:
@@ -40,4 +52,6 @@ changelog:
     exclude: ["^docs:", "^test:", "^chore:"]
 
 release:
-  draft: true
+  # release-please creates the release; GoReleaser adds the binaries to it.
+  mode: append
+  draft: false

@@ -188,6 +188,9 @@ install_parceld() {
 
 	install -m 0755 "$WORK/parceld" "$BIN_PATH.new"
 	mv -f "$BIN_PATH.new" "$BIN_PATH" # atomic replace while running
+	if [ -x "$WORK/parcel" ]; then
+		install -m 0755 "$WORK/parcel" /usr/local/bin/parcel
+	fi
 	info "Installed $("$BIN_PATH" version)"
 
 	install -d -m 0750 -o root -g parcel "$CONF_DIR"
