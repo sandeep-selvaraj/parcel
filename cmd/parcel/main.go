@@ -26,15 +26,27 @@ const usage = `parcel: deploy apps to your own server
 Usage:
   parcel login --server <url> --token <token>
   parcel whoami
-  parcel deploy [dir] [--project name] [--detach]
+  parcel deploy [dir] [--project name] [--detach] [--preview key | --branch]
   parcel ls [--project name]                      list deployments
+  parcel rollback [deployment-id]                 back to the previous (or given) deployment
+  parcel previews                                 list live previews
+  parcel previews rm <key>                        take a preview down
   parcel logs [--project name] [-f] [--tail n]    app output
   parcel logs --deployment <id>                   build log
   parcel env ls [--preview]
   parcel env set KEY=value [KEY2=value ...] [--preview]
   parcel env rm KEY [--preview]
   parcel projects                                 list projects
-  parcel projects create <name> [--port n] [--build-type auto|dockerfile|image] [--image ref] [--root-dir dir]
+  parcel projects create <name> [project flags]
+  parcel projects update [--project name] [project flags]
+      project flags: --port n --build-type auto|dockerfile|image|static --image ref
+                     --root-dir dir --build-command cmd --output-dir dir
+  parcel domains                                  list custom domains
+  parcel domains add <hostname>                   attach a domain (prints DNS records)
+  parcel domains verify <hostname>                re-check DNS now
+  parcel domains rm <hostname>
+  parcel git connect <owner/repo> [--branch main] deploy on push via the GitHub App
+  parcel git disconnect
   parcel version
 
 Commands that act on a project use --project, else .parcel/project.json in
@@ -63,6 +75,14 @@ func main() {
 		err = cmdEnv(args)
 	case "projects":
 		err = cmdProjects(args)
+	case "rollback":
+		err = cmdRollback(args)
+	case "previews":
+		err = cmdPreviews(args)
+	case "domains":
+		err = cmdDomains(args)
+	case "git":
+		err = cmdGit(args)
 	case "version", "--version":
 		fmt.Println("parcel", version.Version)
 	case "help", "-h", "--help":
@@ -193,16 +213,24 @@ func cmdWhoami([]string) error {
 }
 
 type project struct {
-	Name      string `json:"name"`
-	BuildType string `json:"build_type"`
-	Image     string `json:"image"`
-	Port      int    `json:"port"`
-	RootDir   string `json:"root_dir"`
+	Name         string `json:"name"`
+	BuildType    string `json:"build_type"`
+	Image        string `json:"image"`
+	Port         int    `json:"port"`
+	RootDir      string `json:"root_dir"`
+	RepoURL      string `json:"repo_url"`
+	ProdBranch   string `json:"prod_branch"`
+	BuildCommand string `json:"build_command"`
+	OutputDir    string `json:"output_dir"`
 }
 
 type deployment struct {
 	ID            string `json:"id"`
 	Status        string `json:"status"`
+	Environment   string `json:"environment"`
+	PreviewKey    string `json:"preview_key"`
+	SourceKind    string `json:"source_kind"`
+	RollbackOf    string `json:"rollback_of"`
 	URL           string `json:"url"`
 	GitSHA        string `json:"git_sha"`
 	BuildStrategy string `json:"build_strategy"`
@@ -214,6 +242,8 @@ func cmdDeploy(args []string) error {
 	fs := flag.NewFlagSet("deploy", flag.ExitOnError)
 	projectFlag := fs.String("project", "", "project name")
 	detach := fs.Bool("detach", false, "don't wait for the build to finish")
+	preview := fs.String("preview", "", "deploy a preview with this name instead of production")
+	branch := fs.Bool("branch", false, "deploy a preview named after the current git branch")
 	pos := parseFlags(fs, args)
 	dir := "."
 	if len(pos) > 0 {
@@ -249,6 +279,17 @@ func cmdDeploy(args []string) error {
 	q := url.Values{}
 	if sha := gitSHA(dir); sha != "" {
 		q.Set("git_sha", sha)
+	}
+	if *branch && *preview == "" {
+		b := gitBranch(dir)
+		if b == "" {
+			return errors.New("--branch: not on a git branch; use --preview <name>")
+		}
+		*preview = previewSlug(b)
+		q.Set("git_ref", b)
+	}
+	if *preview != "" {
+		q.Set("preview", previewSlug(*preview))
 	}
 	path := "/api/v1/projects/" + url.PathEscape(p.Name) + "/deployments?" + q.Encode()
 
@@ -346,7 +387,7 @@ func cmdList(args []string) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tSTATUS\tAGE\tCOMMIT\tURL")
+	fmt.Fprintln(tw, "ID\tSTATUS\tENV\tAGE\tCOMMIT\tURL")
 	for _, d := range ds {
 		sha := d.GitSHA
 		if len(sha) > 7 {
@@ -356,7 +397,14 @@ func cmdList(args []string) error {
 		if d.Status == "failed" && d.Error != "" {
 			u = truncate(d.Error, 60)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, age(d.CreatedAt), sha, u)
+		env := d.Environment
+		if d.PreviewKey != "" {
+			env = "preview:" + d.PreviewKey
+		}
+		if d.RollbackOf != "" && d.Status != "failed" {
+			u = strings.TrimSpace(u + " (rollback to " + d.RollbackOf + ")")
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Status, env, age(d.CreatedAt), sha, u)
 	}
 	return tw.Flush()
 }
@@ -465,37 +513,37 @@ func cmdProjects(args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(args) > 0 && args[0] == "create" {
-		fs := flag.NewFlagSet("projects create", flag.ExitOnError)
-		port := fs.Int("port", 0, "port the app listens on (default 3000)")
-		buildType := fs.String("build-type", "", "auto, dockerfile or image")
-		image := fs.String("image", "", "image to deploy (build-type image)")
-		rootDir := fs.String("root-dir", "", "app directory inside the repo")
+	if len(args) > 0 && (args[0] == "create" || args[0] == "update") {
+		fs := flag.NewFlagSet("projects "+args[0], flag.ExitOnError)
+		projectFlag := fs.String("project", "", "project name (update)")
+		pf := projectFlags(fs)
 		pos := parseFlags(fs, args[1:])
+		body := pf.body(fs)
+		if args[0] == "update" {
+			name, _, err := resolveProject(*projectFlag, ".")
+			if err != nil {
+				return err
+			}
+			if len(body) == 0 {
+				return errors.New("nothing to update; pass at least one project flag")
+			}
+			var p project
+			if err := c.do("PATCH", "/api/v1/projects/"+url.PathEscape(name), body, &p); err != nil {
+				return err
+			}
+			printProject(p)
+			return nil
+		}
 		if len(pos) != 1 {
 			return errors.New("usage: parcel projects create <name> [flags]")
 		}
-		body := map[string]any{"name": pos[0]}
-		if *port != 0 {
-			body["port"] = *port
-		}
-		if *buildType != "" {
-			body["build_type"] = *buildType
-		}
-		if *image != "" {
-			body["image"] = *image
-			if *buildType == "" {
-				body["build_type"] = "image"
-			}
-		}
-		if *rootDir != "" {
-			body["root_dir"] = *rootDir
-		}
+		body["name"] = pos[0]
 		var p project
 		if err := c.do("POST", "/api/v1/projects", body, &p); err != nil {
 			return err
 		}
-		fmt.Printf("Created project %s (build: %s, port: %d)\n", p.Name, p.BuildType, p.Port)
+		fmt.Print("Created ")
+		printProject(p)
 		return nil
 	}
 	var ps []project
@@ -503,13 +551,17 @@ func cmdProjects(args []string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tBUILD\tPORT")
+	fmt.Fprintln(tw, "NAME\tBUILD\tPORT\tREPO")
 	for _, p := range ps {
 		b := p.BuildType
 		if p.Image != "" {
 			b += " (" + p.Image + ")"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%d\n", p.Name, b, p.Port)
+		repo := "-"
+		if p.RepoURL != "" {
+			repo = p.RepoURL + "@" + p.ProdBranch
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%d\t%s\n", p.Name, b, p.Port, repo)
 	}
 	return tw.Flush()
 }

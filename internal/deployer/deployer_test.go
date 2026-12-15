@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +35,7 @@ type fakeRuntime struct {
 	containers map[string]*fakeContainer
 	n          int
 	specs      []runtime.ContainerSpec
+	removed    []string // images removed
 }
 
 type fakeContainer struct {
@@ -53,6 +55,24 @@ func newFakeRuntime() *fakeRuntime {
 func (f *fakeRuntime) Ping(context.Context) error                  { return nil }
 func (f *fakeRuntime) PullImage(context.Context, string) error     { return nil }
 func (f *fakeRuntime) EnsureNetwork(context.Context, string) error { return nil }
+func (f *fakeRuntime) RemoveImage(_ context.Context, ref string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.containers {
+		if c.spec.Image == ref {
+			return fmt.Errorf("image %s is in use", ref)
+		}
+	}
+	f.removed = append(f.removed, ref)
+	return nil
+}
+
+func (f *fakeRuntime) removedImages() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.removed...)
+}
+
 func (f *fakeRuntime) ImageExposedPorts(context.Context, string) ([]int, error) {
 	return f.exposed, nil
 }
@@ -125,8 +145,10 @@ func (f *fakeRuntime) count() int {
 }
 
 type fakeBuilder struct {
+	mu       sync.Mutex
 	strategy string
 	err      error
+	strips   []int
 }
 
 func (b *fakeBuilder) Build(_ context.Context, req builder.Request) (builder.Result, error) {
@@ -134,7 +156,65 @@ func (b *fakeBuilder) Build(_ context.Context, req builder.Request) (builder.Res
 		return builder.Result{}, fmt.Errorf("source missing: %w", err)
 	}
 	fmt.Fprintln(req.Log, "#1 building", req.Tag)
+	b.mu.Lock()
+	b.strips = append(b.strips, req.StripComponents)
+	b.mu.Unlock()
 	return builder.Result{Strategy: b.strategy}, b.err
+}
+
+func (b *fakeBuilder) BuildStatic(_ context.Context, req builder.StaticRequest) (builder.Result, error) {
+	if b.err != nil {
+		return builder.Result{}, b.err
+	}
+	os.MkdirAll(req.OutDir, 0o755)
+	os.WriteFile(filepath.Join(req.OutDir, "index.html"), []byte("<h1>static</h1>"), 0o644)
+	return builder.Result{Strategy: builder.StrategyStatic}, nil
+}
+
+type fakeFetcher struct{ err error }
+
+func (f fakeFetcher) Fetch(_ context.Context, _ store.Project, dep store.Deployment, dst string) error {
+	if f.err != nil {
+		return f.err
+	}
+	return os.WriteFile(dst, []byte("tarball of "+dep.GitSHA), 0o600)
+}
+
+type fakeNotifier struct {
+	mu     sync.Mutex
+	events []string // "<deployment>:<status>"
+}
+
+func (n *fakeNotifier) DeploymentChanged(_ context.Context, _ store.Project, dep store.Deployment) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.events = append(n.events, dep.Status)
+}
+
+func (n *fakeNotifier) reset() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.events = nil
+}
+
+// waitFor polls until the notifications equal want (they're sent just
+// after the status is stored, so they can trail it slightly).
+func (n *fakeNotifier) waitFor(t *testing.T, want ...string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if reflect.DeepEqual(n.statuses(), want) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("notifications = %v, want %v", n.statuses(), want)
+}
+
+func (n *fakeNotifier) statuses() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string(nil), n.events...)
 }
 
 type fakeRouter struct {
@@ -162,15 +242,16 @@ func (r *fakeRouter) current() []router.Route {
 // ---- harness ----
 
 type harness struct {
-	t      *testing.T
-	ctx    context.Context
-	d      *Deployer
-	st     *store.Store
-	rt     *fakeRuntime
-	b      *fakeBuilder
-	r      *fakeRouter
-	logs   *logstream.Store
-	srcDir string
+	t         *testing.T
+	ctx       context.Context
+	d         *Deployer
+	st        *store.Store
+	rt        *fakeRuntime
+	b         *fakeBuilder
+	r         *fakeRouter
+	logs      *logstream.Store
+	srcDir    string
+	staticDir string
 }
 
 func newHarness(t *testing.T) *harness {
@@ -186,11 +267,11 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{
 		t: t, ctx: ctx, st: st, rt: newFakeRuntime(),
 		b: &fakeBuilder{strategy: builder.StrategyDockerfile}, r: &fakeRouter{},
-		logs: logs, srcDir: filepath.Join(dir, "sources"),
+		logs: logs, srcDir: filepath.Join(dir, "sources"), staticDir: filepath.Join(dir, "static"),
 	}
 	os.MkdirAll(h.srcDir, 0o750)
 	h.d = New(Options{
-		SourceDir: h.srcDir, BuildDir: filepath.Join(dir, "builds"),
+		SourceDir: h.srcDir, BuildDir: filepath.Join(dir, "builds"), StaticDir: h.staticDir,
 		AppsDomain: "apps.test", URLScheme: "http", URLPort: 8080,
 		APIHost: "parcel.test", APIUpstream: "127.0.0.1:7070",
 		HealthTimeout: 2 * time.Second, DrainDelay: -1,
@@ -217,27 +298,50 @@ func (h *harness) project(name string) store.Project {
 	return p
 }
 
-// deploy queues a deployment with a dummy source and waits for it to finish.
+// deploy queues a production deployment with a dummy source and waits for it.
 func (h *harness) deploy(p store.Project) store.Deployment {
 	h.t.Helper()
-	dep, err := h.st.CreateDeployment(h.ctx, store.Deployment{ProjectID: p.ID})
+	return h.deployWith(store.Deployment{ProjectID: p.ID})
+}
+
+// deployWith queues dep (writing a dummy upload) and waits for it to finish.
+func (h *harness) deployWith(dep store.Deployment) store.Deployment {
+	h.t.Helper()
+	dep, err := h.st.CreateDeployment(h.ctx, dep)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(h.srcDir, dep.ID+".tar.gz"), []byte("src"), 0o600)
+	if dep.SourceKind == store.SourceUpload {
+		os.WriteFile(filepath.Join(h.srcDir, dep.ID+".tar.gz"), []byte("src"), 0o600)
+	}
 	if err := h.d.Enqueue(dep.ID); err != nil {
 		h.t.Fatal(err)
 	}
+	return h.wait(dep.ID)
+}
+
+func (h *harness) wait(id string) store.Deployment {
+	h.t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
-		got, _ := h.st.GetDeployment(h.ctx, dep.ID)
+		got, _ := h.st.GetDeployment(h.ctx, id)
 		if store.Terminal(got.Status) {
 			return got
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	h.t.Fatalf("deployment %s did not finish", dep.ID)
+	h.t.Fatalf("deployment %s did not finish", id)
 	return store.Deployment{}
+}
+
+// routeFor returns the current route for host, if any.
+func (h *harness) routeFor(host string) (router.Route, bool) {
+	for _, r := range h.r.current() {
+		if r.Host == host {
+			return r, true
+		}
+	}
+	return router.Route{}, false
 }
 
 func (h *harness) logText(id string) string {

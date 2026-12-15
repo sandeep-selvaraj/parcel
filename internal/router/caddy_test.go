@@ -42,6 +42,7 @@ var testRoutes = []Route{
 	{Host: "web.apps.example.com", Upstream: "127.0.0.1:41001"},
 	{Host: "parcel.example.com", Upstream: "127.0.0.1:7070", Stream: true},
 	{Host: "api.apps.example.com", Upstream: "127.0.0.1:41002"},
+	{Host: "docs.apps.example.com", Root: "/var/lib/parcel-static/dpl_1", SPA: true},
 }
 
 func TestBuildConfigGolden(t *testing.T) {
@@ -68,6 +69,12 @@ func TestBuildConfigErrors(t *testing.T) {
 	dup := []Route{{Host: "a", Upstream: "x"}, {Host: "a", Upstream: "y"}}
 	if _, err := BuildConfig(ok, dup); err == nil {
 		t.Error("duplicate hosts accepted")
+	}
+	if _, err := BuildConfig(ok, []Route{{Host: "a", Upstream: "x", Root: "/r"}}); err == nil {
+		t.Error("route with root and upstream accepted")
+	}
+	if _, err := BuildConfig(ok, []Route{{Host: "a"}}); err == nil {
+		t.Error("route with no target accepted")
 	}
 	bad := ok
 	bad.TLS = "sometimes"

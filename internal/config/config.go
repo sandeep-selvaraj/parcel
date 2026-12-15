@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // TLS modes for Caddy.
@@ -41,6 +42,30 @@ type Config struct {
 	DockerHost string
 	// BuildConcurrency is how many builds may run at once.
 	BuildConcurrency int
+	// StaticDir holds built static sites. Caddy serves files from it, so
+	// it must be readable by the Caddy user (unlike DataDir).
+	StaticDir string
+	// KeepDeployments is how many superseded deployments per project keep
+	// their image or files for instant rollback.
+	KeepDeployments int
+	// PublicIPs lists this server's public addresses, comma separated. A
+	// custom domain verifies if it has an A/AAAA record pointing at one.
+	PublicIPs string
+	// DashboardURL is where the dashboard is reachable, used for links in
+	// GitHub statuses. Defaults to https://<APIDomain>.
+	DashboardURL string
+
+	// GitHub App integration (all three required to enable it).
+	GitHubAppID          int
+	GitHubPrivateKeyFile string
+	GitHubWebhookSecret  string
+	// GitHubAPI is the REST API base URL (for GitHub Enterprise Server).
+	GitHubAPI string
+}
+
+// GitHubEnabled reports whether the GitHub App is configured.
+func (c Config) GitHubEnabled() bool {
+	return c.GitHubAppID != 0 && c.GitHubPrivateKeyFile != "" && c.GitHubWebhookSecret != ""
 }
 
 // Defaults returns the configuration used when no overrides are set.
@@ -55,6 +80,8 @@ func Defaults() Config {
 		HTTPSPort:        443,
 		CaddyAdmin:       "http://127.0.0.1:2019",
 		BuildConcurrency: 1,
+		StaticDir:        "/var/lib/parcel-static",
+		KeepDeployments:  5,
 	}
 }
 
@@ -95,6 +122,14 @@ func load(getenv func(string) string) (Config, error) {
 	setInt(&c.HTTPPort, "PARCEL_HTTP_PORT")
 	setInt(&c.HTTPSPort, "PARCEL_HTTPS_PORT")
 	setInt(&c.BuildConcurrency, "PARCEL_BUILD_CONCURRENCY")
+	set(&c.StaticDir, "PARCEL_STATIC_DIR")
+	setInt(&c.KeepDeployments, "PARCEL_KEEP_DEPLOYMENTS")
+	set(&c.PublicIPs, "PARCEL_PUBLIC_IPS")
+	set(&c.DashboardURL, "PARCEL_DASHBOARD_URL")
+	setInt(&c.GitHubAppID, "PARCEL_GITHUB_APP_ID")
+	set(&c.GitHubPrivateKeyFile, "PARCEL_GITHUB_PRIVATE_KEY_FILE")
+	set(&c.GitHubWebhookSecret, "PARCEL_GITHUB_WEBHOOK_SECRET")
+	set(&c.GitHubAPI, "PARCEL_GITHUB_API")
 	if err != nil {
 		return Config{}, err
 	}
@@ -105,7 +140,25 @@ func load(getenv func(string) string) (Config, error) {
 		return Config{}, fmt.Errorf("PARCEL_TLS must be acme, internal or off, got %q", c.TLS)
 	}
 
-	for _, p := range []*string{&c.DataDir, &c.MasterKeyFile} {
+	if c.DashboardURL == "" && c.APIDomain != "" {
+		scheme, port, std := "https", c.HTTPSPort, 443
+		if c.TLS == TLSOff {
+			scheme, port, std = "http", c.HTTPPort, 80
+		}
+		c.DashboardURL = scheme + "://" + c.APIDomain
+		if port != std {
+			c.DashboardURL += ":" + strconv.Itoa(port)
+		}
+	}
+	if v := getenv("PARCEL_GITHUB_WEBHOOK_SECRET_FILE"); v != "" && c.GitHubWebhookSecret == "" {
+		b, rerr := os.ReadFile(v)
+		if rerr != nil {
+			return Config{}, fmt.Errorf("read PARCEL_GITHUB_WEBHOOK_SECRET_FILE: %w", rerr)
+		}
+		c.GitHubWebhookSecret = strings.TrimSpace(string(b))
+	}
+
+	for _, p := range []*string{&c.DataDir, &c.MasterKeyFile, &c.StaticDir} {
 		if !filepath.IsAbs(*p) {
 			abs, err := filepath.Abs(*p)
 			if err != nil {

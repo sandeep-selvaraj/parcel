@@ -1,7 +1,12 @@
-// Package deployer runs the deployment pipeline: build an image, start a
-// container, wait until it answers HTTP, switch the route to it, then
-// retire the container it replaced. Traffic only moves once the new
-// container is healthy, so a failed deploy never takes the site down.
+// Package deployer runs the deployment pipeline: get an artifact (build an
+// image or static site, pull an image, or reuse an old one for a
+// rollback), start it, wait until it answers, switch the route to it, then
+// retire what it replaced. Traffic only moves once the new version is
+// healthy, so a failed deploy never takes the site down.
+//
+// Deployments are grouped by project, environment and preview key: one
+// production group per project, plus one group per preview (a PR or a
+// branch). Each group serves its newest ready deployment.
 package deployer
 
 import (
@@ -33,6 +38,7 @@ import (
 type Options struct {
 	SourceDir string // uploaded tarballs: <SourceDir>/<deploymentID>.tar.gz
 	BuildDir  string // scratch space for extracted sources
+	StaticDir string // static site files: <StaticDir>/<deploymentID>/
 	Network   string // docker network for app containers
 
 	AppsDomain string // projects are served at <name>.<AppsDomain>
@@ -45,7 +51,21 @@ type Options struct {
 
 	Concurrency   int           // parallel builds; default 1
 	HealthTimeout time.Duration // how long a new container has to answer; default 60s
-	DrainDelay    time.Duration // how long the old container keeps running after the switch; default 10s
+	DrainDelay    time.Duration // how long a replaced container keeps running; default 10s, <0 for none
+	// KeepArtifacts is how many retired deployments per project keep their
+	// image or files for rollback; default 5.
+	KeepArtifacts int
+}
+
+// Fetcher downloads a git deployment's source as a gzipped tarball with
+// one top-level folder (GitHub's tarball format).
+type Fetcher interface {
+	Fetch(ctx context.Context, p store.Project, dep store.Deployment, dst string) error
+}
+
+// Notifier is told about status changes (e.g. to update GitHub).
+type Notifier interface {
+	DeploymentChanged(ctx context.Context, p store.Project, dep store.Deployment)
 }
 
 // Deployer owns the deployment queue.
@@ -59,8 +79,13 @@ type Deployer struct {
 	logs    *logstream.Store
 	log     *slog.Logger
 
+	// Optional integrations; set before Start.
+	Fetcher  Fetcher
+	Notifier Notifier
+
 	queue  chan string
 	syncMu sync.Mutex // serializes route syncs
+	gcMu   sync.Mutex
 	wg     sync.WaitGroup
 
 	// freePort is swappable for tests.
@@ -81,6 +106,9 @@ func New(opts Options, st *store.Store, box store.Sealer, rt runtime.Runtime,
 	} else if opts.DrainDelay == 0 {
 		opts.DrainDelay = 10 * time.Second
 	}
+	if opts.KeepArtifacts <= 0 {
+		opts.KeepArtifacts = 5
+	}
 	if opts.URLScheme == "" {
 		opts.URLScheme = "https"
 	}
@@ -100,10 +128,7 @@ func (d *Deployer) Start(ctx context.Context) error {
 	}
 	for _, dep := range stale {
 		d.log.Warn("failing deployment interrupted by restart", "deployment", dep.ID)
-		_ = d.store.UpdateDeployment(ctx, dep.ID, store.DeploymentUpdate{
-			Status: store.Ptr(store.StatusFailed),
-			Error:  store.Ptr("interrupted: parceld restarted during the deployment"),
-		})
+		d.setStatus(ctx, dep.ID, store.StatusFailed, "interrupted: parceld restarted during the deployment")
 		if w, err := d.logs.Create(dep.ID); err == nil {
 			w.Printf("Deployment interrupted because parceld restarted. Deploy again to retry.")
 			w.Close()
@@ -120,7 +145,7 @@ func (d *Deployer) Start(ctx context.Context) error {
 	return nil
 }
 
-// Wait blocks until workers have exited after ctx cancellation.
+// Wait blocks until workers and pending container retirements finish.
 func (d *Deployer) Wait() { d.wg.Wait() }
 
 // Enqueue schedules a queued deployment for processing.
@@ -145,8 +170,14 @@ func (d *Deployer) worker(ctx context.Context) {
 	}
 }
 
-// Host returns the hostname a project's production deployment is served at.
-func (d *Deployer) Host(projectName string) string {
+// ---- hosts and URLs ----
+
+// Host returns the hostname a deployment group is served at:
+// <project>.<domain> for production, <project>--<key>.<domain> for previews.
+func (d *Deployer) Host(projectName, previewKey string) string {
+	if previewKey != "" {
+		return projectName + "--" + previewKey + "." + d.opts.AppsDomain
+	}
 	return projectName + "." + d.opts.AppsDomain
 }
 
@@ -163,8 +194,18 @@ func (d *Deployer) URL(host string) string {
 	return u
 }
 
-// Sync pushes routes for every ready deployment to the router. When a
-// project briefly has two ready deployments (mid-switch), the newest wins.
+// AppsDomain returns the base domain apps are served under.
+func (d *Deployer) AppsDomain() string { return d.opts.AppsDomain }
+
+// APIHost returns the host the API is exposed on through Caddy, if any.
+func (d *Deployer) APIHost() string { return d.opts.APIHost }
+
+// ---- routing ----
+
+type groupKey struct{ project, env, preview string }
+
+// Sync pushes routes for every deployment group's newest ready deployment
+// (plus verified custom domains for production) to the router.
 func (d *Deployer) Sync(ctx context.Context) error {
 	d.syncMu.Lock()
 	defer d.syncMu.Unlock()
@@ -173,67 +214,153 @@ func (d *Deployer) Sync(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	newest := map[string]store.Deployment{} // project ID -> deployment
-	for _, dep := range active {            // ordered oldest first
-		if dep.Environment == store.EnvProduction && dep.HostPort > 0 {
-			newest[dep.ProjectID] = dep
+	newest := map[groupKey]store.Deployment{}
+	for _, dep := range active { // ordered oldest first, so newest wins
+		if dep.HostPort > 0 || dep.StaticRoot != "" {
+			newest[groupKey{dep.ProjectID, dep.Environment, dep.PreviewKey}] = dep
 		}
 	}
+	domains, err := d.store.ListDomains(ctx, "")
+	if err != nil {
+		return err
+	}
+	custom := map[string][]string{} // project ID -> verified hostnames
+	for _, dom := range domains {
+		if dom.Verified {
+			custom[dom.ProjectID] = append(custom[dom.ProjectID], dom.Hostname)
+		}
+	}
+
 	var routes []router.Route
-	for projectID, dep := range newest {
-		p, err := d.store.GetProject(ctx, projectID)
+	seen := map[string]bool{}
+	add := func(r router.Route) {
+		if seen[r.Host] {
+			d.log.Warn("skipping duplicate route", "host", r.Host)
+			return
+		}
+		seen[r.Host] = true
+		routes = append(routes, r)
+	}
+	if d.opts.APIHost != "" {
+		add(router.Route{Host: d.opts.APIHost, Upstream: d.opts.APIUpstream, Stream: true})
+	}
+	keys := make([]groupKey, 0, len(newest))
+	for k := range newest {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { // deterministic: production before previews
+		a, b := keys[i], keys[j]
+		if a.project != b.project {
+			return a.project < b.project
+		}
+		if a.env != b.env {
+			return a.env == store.EnvProduction
+		}
+		return a.preview < b.preview
+	})
+	for _, k := range keys {
+		dep := newest[k]
+		p, err := d.store.GetProject(ctx, dep.ProjectID)
 		if err != nil {
 			return err
 		}
-		routes = append(routes, router.Route{
-			Host:     d.Host(p.Name),
-			Upstream: "127.0.0.1:" + strconv.Itoa(dep.HostPort),
-		})
+		hosts := []string{d.Host(p.Name, dep.PreviewKey)}
+		if dep.Environment == store.EnvProduction {
+			hosts = append(hosts, custom[p.ID]...)
+		}
+		for _, h := range hosts {
+			r := router.Route{Host: h}
+			if dep.StaticRoot != "" {
+				r.Root = dep.StaticRoot
+				r.SPA = !fileExists(filepath.Join(dep.StaticRoot, "404.html"))
+			} else {
+				r.Upstream = "127.0.0.1:" + strconv.Itoa(dep.HostPort)
+			}
+			add(r)
+		}
 	}
-	if d.opts.APIHost != "" {
-		routes = append(routes, router.Route{Host: d.opts.APIHost, Upstream: d.opts.APIUpstream, Stream: true})
-	}
-	sort.Slice(routes, func(i, j int) bool { return routes[i].Host < routes[j].Host })
 	return d.router.Apply(ctx, routes)
 }
 
-// process runs one deployment end to end. It never returns an error: the
-// outcome is recorded on the deployment and in its log.
+// ---- pipeline ----
+
+// process runs one deployment end to end. The outcome is recorded on the
+// deployment and in its log.
 func (d *Deployer) process(ctx context.Context, id string) {
 	logw, err := d.logs.Create(id)
 	if err != nil {
 		d.log.Error("open build log", "deployment", id, "err", err)
-		d.fail(ctx, id, fmt.Errorf("open build log: %w", err))
+		d.setStatus(ctx, id, store.StatusFailed, "open build log: "+err.Error())
 		return
 	}
 	defer logw.Close()
 
 	start := time.Now()
 	if err := d.run(ctx, id, logw); err != nil {
+		bg := context.WithoutCancel(ctx)
 		if ctx.Err() != nil {
 			err = errors.New("interrupted: parceld is shutting down")
 		}
-		logw.Printf("Deployment failed: %v", err)
-		d.fail(context.WithoutCancel(ctx), id, err)
-		d.log.Warn("deployment failed", "deployment", id, "err", err)
+		if errors.Is(err, errCancelled) {
+			logw.Printf("Deployment cancelled")
+		} else {
+			logw.Printf("Deployment failed: %v", err)
+			d.setStatus(bg, id, store.StatusFailed, err.Error())
+			d.log.Warn("deployment failed", "deployment", id, "err", err)
+		}
+		_ = os.Remove(d.sourcePath(id))
+		d.notify(bg, id)
 		return
 	}
 	logw.Printf("Deployment ready in %s", time.Since(start).Round(100*time.Millisecond))
 }
 
-func (d *Deployer) fail(ctx context.Context, id string, cause error) {
-	if err := d.store.UpdateDeployment(ctx, id, store.DeploymentUpdate{
-		Status: store.Ptr(store.StatusFailed),
-		Error:  store.Ptr(cause.Error()),
-	}); err != nil {
-		d.log.Error("record deployment failure", "deployment", id, "err", err)
+var errCancelled = errors.New("deployment cancelled")
+
+// setStatus records a status (and error), never overwriting a cancellation.
+func (d *Deployer) setStatus(ctx context.Context, id, status, errMsg string) {
+	cur, err := d.store.GetDeployment(ctx, id)
+	if err == nil && cur.Status == store.StatusCancelled {
+		return
 	}
+	u := store.DeploymentUpdate{Status: &status}
+	if errMsg != "" {
+		u.Error = &errMsg
+	}
+	if err := d.store.UpdateDeployment(ctx, id, u); err != nil {
+		d.log.Error("update deployment status", "deployment", id, "err", err)
+	}
+}
+
+func (d *Deployer) notify(ctx context.Context, id string) {
+	if d.Notifier == nil {
+		return
+	}
+	dep, err := d.store.GetDeployment(ctx, id)
+	if err != nil {
+		return
+	}
+	p, err := d.store.GetProject(ctx, dep.ProjectID)
+	if err != nil {
+		return
+	}
+	d.Notifier.DeploymentChanged(ctx, p, dep)
+}
+
+// artifact is what a deployment runs.
+type artifact struct {
+	image      string // container image, or
+	staticRoot string // directory of static files
+	strategy   string
 }
 
 func (d *Deployer) run(ctx context.Context, id string, logw *logstream.Writer) error {
 	dep, err := d.store.GetDeployment(ctx, id)
 	if err != nil {
 		return err
+	}
+	if dep.Status == store.StatusCancelled {
+		return errCancelled
 	}
 	if dep.Status != store.StatusQueued {
 		return fmt.Errorf("deployment is %s, not queued", dep.Status)
@@ -245,37 +372,189 @@ func (d *Deployer) run(ctx context.Context, id string, logw *logstream.Writer) e
 	if err := d.store.UpdateDeployment(ctx, id, store.DeploymentUpdate{Status: store.Ptr(store.StatusBuilding)}); err != nil {
 		return err
 	}
-	logw.Printf("Deploying %s (%s, %s)", p.Name, id, dep.Environment)
+	d.notify(ctx, id)
+	where := dep.Environment
+	if dep.PreviewKey != "" {
+		where += " " + dep.PreviewKey
+	}
+	logw.Printf("Deploying %s (%s, %s)", p.Name, id, where)
 
-	// 1. Get an image.
-	image, strategy, err := d.buildImage(ctx, p, dep, logw)
+	// 1. Get something to run.
+	art, err := d.artifact(ctx, p, dep, logw)
 	if err != nil {
 		return err
 	}
 	if err := d.store.UpdateDeployment(ctx, id, store.DeploymentUpdate{
-		Status: store.Ptr(store.StatusDeploying), Image: &image, BuildStrategy: &strategy,
+		Status: store.Ptr(store.StatusDeploying), Image: nonEmpty(art.image),
+		StaticRoot: nonEmpty(art.staticRoot), BuildStrategy: &art.strategy,
 	}); err != nil {
 		return err
 	}
 
-	// 2. Start a container.
-	port, err := d.containerPort(ctx, p, image, strategy, logw)
-	if err != nil {
+	// 2. Start it (containers only) and wait until it answers.
+	var containerID string
+	var hostPort int
+	cleanup := func() {}
+	if art.image != "" {
+		containerID, hostPort, err = d.startAndCheck(ctx, p, dep, art, logw)
+		if err != nil {
+			return err
+		}
+		cleanup = func() { _ = d.rt.RemoveContainer(context.WithoutCancel(ctx), containerID) }
+	}
+
+	// 3. Switch traffic: mark ready, then sync (newest ready wins). A
+	// preview closed meanwhile cancels the deployment; don't go live.
+	if cur, err := d.store.GetDeployment(ctx, id); err == nil && cur.Status == store.StatusCancelled {
+		cleanup()
+		return errCancelled
+	}
+	url := d.URL(d.Host(p.Name, dep.PreviewKey))
+	if err := d.store.UpdateDeployment(ctx, id, store.DeploymentUpdate{
+		Status: store.Ptr(store.StatusReady), ContainerID: nonEmpty(containerID), HostPort: nonZero(hostPort), URL: &url,
+	}); err != nil {
+		cleanup()
 		return err
+	}
+	if err := d.Sync(ctx); err != nil {
+		// Roll back so routing keeps pointing at the previous deployment.
+		d.setStatus(context.WithoutCancel(ctx), id, store.StatusFailed, "")
+		cleanup()
+		if serr := d.Sync(context.WithoutCancel(ctx)); serr != nil {
+			d.log.Error("route rollback failed", "err", serr)
+		}
+		return fmt.Errorf("update routes: %w", err)
+	}
+	logw.Printf("Live at %s", url)
+	d.notify(ctx, id)
+
+	// 4. Retire what it replaced, and clean up old artifacts.
+	d.retire(ctx, p, dep, id, logw)
+	_ = os.Remove(d.sourcePath(id))
+	d.collectGarbage(ctx, p)
+	return nil
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func nonZero(n int) *int {
+	if n == 0 {
+		return nil
+	}
+	return &n
+}
+
+func (d *Deployer) sourcePath(id string) string {
+	return filepath.Join(d.opts.SourceDir, id+".tar.gz")
+}
+
+func (d *Deployer) staticPath(id string) string {
+	return filepath.Join(d.opts.StaticDir, id)
+}
+
+func (d *Deployer) artifact(ctx context.Context, p store.Project, dep store.Deployment, logw *logstream.Writer) (artifact, error) {
+	// Rollbacks reuse the target's artifact.
+	if dep.SourceKind == store.SourceRollback {
+		src, err := d.store.GetDeployment(ctx, dep.RollbackOf)
+		if err != nil {
+			return artifact{}, fmt.Errorf("rollback target: %w", err)
+		}
+		if !src.HasArtifact() {
+			return artifact{}, fmt.Errorf("deployment %s's build was cleaned up; it can't be rolled back to", src.ID)
+		}
+		logw.Printf("Rolling back to %s (no rebuild)", src.ID)
+		if src.StaticRoot != "" {
+			dst := d.staticPath(dep.ID)
+			if err := copyDir(src.StaticRoot, dst); err != nil {
+				return artifact{}, fmt.Errorf("copy static files: %w", err)
+			}
+			return artifact{staticRoot: dst, strategy: src.BuildStrategy}, nil
+		}
+		return artifact{image: src.Image, strategy: src.BuildStrategy}, nil
+	}
+
+	if p.BuildType == store.BuildImage {
+		if p.Image == "" {
+			return artifact{}, errors.New("project build type is image but no image is set")
+		}
+		logw.Printf("Pulling %s", p.Image)
+		if err := d.rt.PullImage(ctx, p.Image); err != nil {
+			return artifact{}, err
+		}
+		return artifact{image: p.Image, strategy: store.BuildImage}, nil
+	}
+
+	// Everything else builds from source.
+	strip := 0
+	if dep.SourceKind == store.SourceGit {
+		if d.Fetcher == nil {
+			return artifact{}, errors.New("git deployments need the GitHub integration configured")
+		}
+		logw.Printf("Fetching %s@%s", dep.Repo, shortSHA(dep.GitSHA))
+		if err := d.Fetcher.Fetch(ctx, p, dep, d.sourcePath(dep.ID)); err != nil {
+			return artifact{}, fmt.Errorf("fetch source: %w", err)
+		}
+		strip = 1
+	}
+	work := filepath.Join(d.opts.BuildDir, dep.ID)
+	defer os.RemoveAll(work)
+
+	if p.BuildType == store.BuildStatic {
+		out := d.staticPath(dep.ID)
+		res, err := d.builder.BuildStatic(ctx, builder.StaticRequest{
+			Source: d.sourcePath(dep.ID), WorkDir: work, RootDir: p.RootDir, StripComponents: strip,
+			OutDir: out, BuildCommand: p.BuildCommand, OutputDir: p.OutputDir, Log: logw,
+		})
+		if err != nil {
+			os.RemoveAll(out)
+			return artifact{}, err
+		}
+		return artifact{staticRoot: out, strategy: res.Strategy}, nil
+	}
+
+	tag := "parcel/" + p.Name + ":" + ids.Short(dep.ID)
+	res, err := d.builder.Build(ctx, builder.Request{
+		Source: d.sourcePath(dep.ID), WorkDir: work, RootDir: p.RootDir, StripComponents: strip,
+		Strategy: p.BuildType, // "auto" and "dockerfile" map onto builder strategies
+		Tag:      tag, Log: logw,
+	})
+	if err != nil {
+		return artifact{}, err
+	}
+	return artifact{image: tag, strategy: res.Strategy}, nil
+}
+
+func shortSHA(s string) string {
+	if len(s) > 7 {
+		return s[:7]
+	}
+	return s
+}
+
+// startAndCheck runs the artifact's container and waits until it answers.
+func (d *Deployer) startAndCheck(ctx context.Context, p store.Project, dep store.Deployment, art artifact, logw *logstream.Writer) (string, int, error) {
+	port, err := d.containerPort(ctx, p, art, logw)
+	if err != nil {
+		return "", 0, err
 	}
 	env, err := d.containerEnv(ctx, p, dep, port)
 	if err != nil {
-		return err
+		return "", 0, err
 	}
 	spec := runtime.ContainerSpec{
-		Name:          "parcel-" + p.Name + "-" + ids.Short(id),
-		Image:         image,
+		Name:          "parcel-" + p.Name + "-" + ids.Short(dep.ID),
+		Image:         art.image,
 		Env:           env,
 		Network:       d.opts.Network,
 		ContainerPort: port,
 		Labels: map[string]string{
 			runtime.LabelProject:    p.ID,
-			runtime.LabelDeployment: id,
+			runtime.LabelDeployment: dep.ID,
 		},
 	}
 	if p.MemoryLimitMB != nil {
@@ -286,46 +565,15 @@ func (d *Deployer) run(ctx context.Context, id string, logw *logstream.Writer) e
 	}
 	containerID, hostPort, err := d.startContainer(ctx, spec, logw)
 	if err != nil {
-		return err
+		return "", 0, err
 	}
-	cleanup := func() {
-		_ = d.rt.RemoveContainer(context.WithoutCancel(ctx), containerID)
-	}
-
-	// 3. Wait until it answers HTTP.
 	logw.Printf("Waiting up to %s for the app to respond", d.opts.HealthTimeout)
 	if err := d.waitHealthy(ctx, containerID, hostPort); err != nil {
 		d.copyContainerLogs(ctx, containerID, logw)
-		cleanup()
-		return err
+		_ = d.rt.RemoveContainer(context.WithoutCancel(ctx), containerID)
+		return "", 0, err
 	}
-
-	// 4. Switch traffic: mark ready, then sync (newest ready wins).
-	url := d.URL(d.Host(p.Name))
-	if err := d.store.UpdateDeployment(ctx, id, store.DeploymentUpdate{
-		Status: store.Ptr(store.StatusReady), ContainerID: &containerID, HostPort: &hostPort, URL: &url,
-	}); err != nil {
-		cleanup()
-		return err
-	}
-	if err := d.Sync(ctx); err != nil {
-		// Roll back so routing keeps pointing at the previous deployment.
-		_ = d.store.UpdateDeployment(context.WithoutCancel(ctx), id,
-			store.DeploymentUpdate{Status: store.Ptr(store.StatusFailed)})
-		cleanup()
-		if serr := d.Sync(context.WithoutCancel(ctx)); serr != nil {
-			d.log.Error("route rollback failed", "err", serr)
-		}
-		return fmt.Errorf("update routes: %w", err)
-	}
-	logw.Printf("Live at %s", url)
-
-	// 5. Retire what it replaced.
-	d.retirePrevious(ctx, p, dep, logw)
-
-	// The source is no longer needed once the image exists.
-	_ = os.Remove(d.sourcePath(id))
-	return nil
+	return containerID, hostPort, nil
 }
 
 // startContainer runs spec on a free loopback port. The port is picked
@@ -352,50 +600,14 @@ func (d *Deployer) startContainer(ctx context.Context, spec runtime.ContainerSpe
 	return "", 0, lastErr
 }
 
-func (d *Deployer) sourcePath(id string) string {
-	return filepath.Join(d.opts.SourceDir, id+".tar.gz")
-}
-
-func (d *Deployer) buildImage(ctx context.Context, p store.Project, dep store.Deployment, logw io.Writer) (image, strategy string, err error) {
-	if p.BuildType == store.BuildImage {
-		if p.Image == "" {
-			return "", "", errors.New("project build type is image but no image is set")
-		}
-		fmt.Fprintf(logw, "==> Pulling %s\n", p.Image)
-		if err := d.rt.PullImage(ctx, p.Image); err != nil {
-			return "", "", err
-		}
-		return p.Image, store.BuildImage, nil
-	}
-	if p.BuildType == store.BuildStatic {
-		return "", "", errors.New("static sites arrive in a later release; use build type auto for now")
-	}
-
-	work := filepath.Join(d.opts.BuildDir, dep.ID)
-	defer os.RemoveAll(work)
-	tag := "parcel/" + p.Name + ":" + ids.Short(dep.ID)
-	res, err := d.builder.Build(ctx, builder.Request{
-		Source:   d.sourcePath(dep.ID),
-		WorkDir:  work,
-		RootDir:  p.RootDir,
-		Strategy: p.BuildType, // "auto" and "dockerfile" map onto builder strategies
-		Tag:      tag,
-		Log:      logw,
-	})
-	if err != nil {
-		return "", "", err
-	}
-	return tag, res.Strategy, nil
-}
-
 // containerPort decides which port the app listens on. A Dockerfile that
 // EXPOSEs exactly one port wins (e.g. nginx on 80); otherwise the project
 // port is used and passed in $PORT, which Railpack-built apps honour.
-func (d *Deployer) containerPort(ctx context.Context, p store.Project, image, strategy string, logw io.Writer) (int, error) {
-	if strategy == builder.StrategyRailpack {
+func (d *Deployer) containerPort(ctx context.Context, p store.Project, art artifact, logw io.Writer) (int, error) {
+	if art.strategy == builder.StrategyRailpack {
 		return p.Port, nil
 	}
-	ports, err := d.rt.ImageExposedPorts(ctx, image)
+	ports, err := d.rt.ImageExposedPorts(ctx, art.image)
 	if err != nil {
 		return 0, fmt.Errorf("inspect image: %w", err)
 	}
@@ -419,10 +631,13 @@ func (d *Deployer) containerEnv(ctx context.Context, p store.Project, dep store.
 		"PARCEL_ENV=" + dep.Environment,
 		"PARCEL_PROJECT=" + p.Name,
 		"PARCEL_DEPLOYMENT_ID=" + dep.ID,
-		"PARCEL_URL=" + d.URL(d.Host(p.Name)),
+		"PARCEL_URL=" + d.URL(d.Host(p.Name, dep.PreviewKey)),
 	}
 	if dep.GitSHA != "" {
 		env = append(env, "PARCEL_GIT_SHA="+dep.GitSHA)
+	}
+	if dep.GitRef != "" {
+		env = append(env, "PARCEL_GIT_REF="+dep.GitRef)
 	}
 	for _, v := range vars { // user values override the defaults above
 		env = append(env, v.Key+"="+v.Value)
@@ -437,7 +652,7 @@ var healthClient = &http.Client{
 }
 
 // waitHealthy polls until the app returns any non-5xx response, the
-// container exits, or the timeout passes.
+// container exits or crash-loops, or the timeout passes.
 func (d *Deployer) waitHealthy(ctx context.Context, containerID string, hostPort int) error {
 	ctx, cancel := context.WithTimeout(ctx, d.opts.HealthTimeout)
 	defer cancel()
@@ -490,17 +705,17 @@ func (d *Deployer) copyContainerLogs(ctx context.Context, containerID string, w 
 	}
 }
 
-// retirePrevious supersedes the project's other ready deployments in the
-// same environment and stops their containers after the drain delay, so
-// in-flight requests finish. Images are kept for future rollbacks.
-func (d *Deployer) retirePrevious(ctx context.Context, p store.Project, current store.Deployment, logw io.Writer) {
-	active, err := d.store.ActiveDeployments(ctx)
+// retire supersedes the other ready deployments in the new deployment's
+// group and stops their containers after the drain delay, so in-flight
+// requests finish. Images and static files are kept for rollbacks.
+func (d *Deployer) retire(ctx context.Context, p store.Project, dep store.Deployment, keepID string, logw io.Writer) {
+	active, err := d.store.ActiveIn(ctx, p.ID, dep.Environment, dep.PreviewKey)
 	if err != nil {
 		d.log.Error("list active deployments", "err", err)
 		return
 	}
 	for _, old := range active {
-		if old.ProjectID != p.ID || old.ID == current.ID || old.Environment != current.Environment {
+		if old.ID == keepID {
 			continue
 		}
 		if err := d.store.UpdateDeployment(ctx, old.ID, store.DeploymentUpdate{
@@ -509,25 +724,210 @@ func (d *Deployer) retirePrevious(ctx context.Context, p store.Project, current 
 			d.log.Error("supersede deployment", "deployment", old.ID, "err", err)
 			continue
 		}
-		fmt.Fprintf(logw, "==> Retiring previous deployment %s in %s\n", old.ID, d.opts.DrainDelay)
-		if old.ContainerID == "" {
+		fmt.Fprintf(logw, "==> Retiring previous deployment %s\n", old.ID)
+		d.stopLater(old.ProjectID, old.ContainerID, d.opts.DrainDelay)
+	}
+}
+
+// stopLater stops and removes a container after delay, in the background.
+// Once the container is gone, garbage collection runs again: Docker won't
+// delete an image while any container (even a stopped one) references it,
+// so a collection that ran during the drain may have skipped it.
+func (d *Deployer) stopLater(projectID, containerID string, delay time.Duration) {
+	if containerID == "" {
+		return
+	}
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		// Drain even if parceld is shutting down; a short wait is fine.
+		time.Sleep(delay)
+		bg := context.Background()
+		if err := d.rt.StopContainer(bg, containerID, 10); err != nil && !errors.Is(err, runtime.ErrNotFound) {
+			d.log.Warn("stop old container", "container", containerID, "err", err)
+		}
+		if err := d.rt.RemoveContainer(bg, containerID); err != nil {
+			d.log.Warn("remove old container", "container", containerID, "err", err)
+			return
+		}
+		d.collectGarbage(bg, store.Project{ID: projectID})
+	}()
+}
+
+// ---- rollback and previews ----
+
+// Rollback queues a new deployment that serves target's artifact in
+// target's group, without rebuilding.
+func (d *Deployer) Rollback(ctx context.Context, targetID string) (store.Deployment, error) {
+	target, err := d.store.GetDeployment(ctx, targetID)
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	switch {
+	case target.Status == store.StatusReady:
+		return store.Deployment{}, fmt.Errorf("%s is already live", target.ID)
+	case target.Status != store.StatusSuperseded:
+		return store.Deployment{}, fmt.Errorf("only previously live deployments can be rolled back to; %s is %s",
+			target.ID, target.Status)
+	case !target.HasArtifact():
+		return store.Deployment{}, fmt.Errorf("%s's build was cleaned up (only the last %d are kept)",
+			target.ID, d.opts.KeepArtifacts)
+	}
+	dep, err := d.store.CreateDeployment(ctx, store.Deployment{
+		ProjectID: target.ProjectID, Environment: target.Environment, PreviewKey: target.PreviewKey,
+		PRNumber: target.PRNumber, SourceKind: store.SourceRollback, RollbackOf: target.ID,
+		GitSHA: target.GitSHA, GitRef: target.GitRef, Repo: target.Repo,
+	})
+	if err != nil {
+		return store.Deployment{}, err
+	}
+	if err := d.Enqueue(dep.ID); err != nil {
+		d.setStatus(ctx, dep.ID, store.StatusFailed, err.Error())
+		return store.Deployment{}, err
+	}
+	return dep, nil
+}
+
+// TeardownPreview takes a preview offline: its live deployment is retired
+// and any queued or running deployments for it are cancelled. It returns
+// how many deployments were affected.
+func (d *Deployer) TeardownPreview(ctx context.Context, projectID, previewKey string) (int, error) {
+	if previewKey == "" {
+		return 0, errors.New("preview key required")
+	}
+	deps, err := d.store.ListDeployments(ctx, projectID, 1000)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, dep := range deps {
+		if dep.PreviewKey != previewKey {
 			continue
 		}
-		containerID := old.ContainerID
-		d.wg.Add(1)
-		go func() {
-			defer d.wg.Done()
-			// Drain even if parceld is shutting down; a short wait is fine.
-			time.Sleep(d.opts.DrainDelay)
-			bg := context.Background()
-			if err := d.rt.StopContainer(bg, containerID, 10); err != nil && !errors.Is(err, runtime.ErrNotFound) {
-				d.log.Warn("stop old container", "container", containerID, "err", err)
+		switch dep.Status {
+		case store.StatusReady:
+			if err := d.store.UpdateDeployment(ctx, dep.ID, store.DeploymentUpdate{Status: store.Ptr(store.StatusSuperseded)}); err != nil {
+				return n, err
 			}
-			if err := d.rt.RemoveContainer(bg, containerID); err != nil {
-				d.log.Warn("remove old container", "container", containerID, "err", err)
+			d.stopLater(projectID, dep.ContainerID, 0)
+			n++
+		case store.StatusQueued, store.StatusBuilding, store.StatusDeploying:
+			if err := d.store.UpdateDeployment(ctx, dep.ID, store.DeploymentUpdate{
+				Status: store.Ptr(store.StatusCancelled), Error: store.Ptr("preview closed"),
+			}); err != nil {
+				return n, err
 			}
-		}()
+			n++
+		}
 	}
+	if n > 0 {
+		if err := d.Sync(ctx); err != nil {
+			return n, err
+		}
+	}
+	return n, nil
+}
+
+// ---- garbage collection ----
+
+// collectGarbage removes images and static files of retired deployments,
+// keeping the newest KeepArtifacts previously-live ones for rollback.
+// Failed and cancelled deployments' artifacts are always removed. An image
+// still used by a live deployment (e.g. via a rollback) is never removed.
+func (d *Deployer) collectGarbage(ctx context.Context, p store.Project) {
+	// Images still referenced by a draining container fail to delete; that
+	// is expected and retried after the drain, so it's logged at debug.
+	d.gcMu.Lock()
+	defer d.gcMu.Unlock()
+
+	retired, err := d.store.RetiredWithArtifacts(ctx, p.ID)
+	if err != nil {
+		d.log.Error("list retired deployments", "err", err)
+		return
+	}
+	active, err := d.store.ActiveDeployments(ctx)
+	if err != nil {
+		d.log.Error("list active deployments", "err", err)
+		return
+	}
+	liveImages := map[string]bool{}
+	for _, a := range active {
+		liveImages[a.Image] = true
+	}
+
+	kept := 0
+	for _, dep := range retired {
+		if dep.Status == store.StatusSuperseded && kept < d.opts.KeepArtifacts {
+			kept++
+			continue
+		}
+		if dep.StaticRoot != "" {
+			if within(d.opts.StaticDir, dep.StaticRoot) {
+				if err := os.RemoveAll(dep.StaticRoot); err != nil {
+					d.log.Warn("remove static files", "deployment", dep.ID, "err", err)
+					continue
+				}
+			}
+		} else if strings.HasPrefix(dep.Image, "parcel/") {
+			// Only images Parcel built; never a user's base image.
+			if liveImages[dep.Image] {
+				continue
+			}
+			if err := d.rt.RemoveImage(ctx, dep.Image); err != nil {
+				level := slog.LevelWarn
+				if strings.Contains(err.Error(), " 409") { // still referenced
+					level = slog.LevelDebug
+				}
+				d.log.Log(ctx, level, "remove image (will retry)", "image", dep.Image, "err", err)
+				continue
+			}
+		}
+		if err := d.store.UpdateDeployment(ctx, dep.ID, store.DeploymentUpdate{ArtifactRemoved: true}); err != nil {
+			d.log.Error("mark artifact removed", "deployment", dep.ID, "err", err)
+		}
+	}
+}
+
+// within reports whether p is strictly inside dir.
+func within(dir, p string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+// copyDir copies a static site directory (regular files and dirs only).
+func copyDir(src, dst string) error {
+	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		in, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		if err != nil {
+			return err
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			out.Close()
+			return err
+		}
+		return out.Close()
+	})
 }
 
 // freeLoopbackPort asks the kernel for an unused 127.0.0.1 port.

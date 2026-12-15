@@ -57,8 +57,12 @@ const (
 
 var projectNameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
-// ValidProjectName reports whether name can be used as a DNS label.
-func ValidProjectName(name string) bool { return projectNameRE.MatchString(name) }
+// ValidProjectName reports whether name can be used as a DNS label. "--"
+// is reserved: preview hosts are <project>--<key>, so forbidding it keeps
+// a preview's host from ever matching another project's.
+func ValidProjectName(name string) bool {
+	return projectNameRE.MatchString(name) && !strings.Contains(name, "--")
+}
 
 func isUniqueErr(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed")
@@ -85,18 +89,24 @@ type Project struct {
 	Port          int      `json:"port"`
 	CPULimit      *float64 `json:"cpu_limit,omitempty"`
 	MemoryLimitMB *int     `json:"memory_limit_mb,omitempty"`
-	CreatedAt     string   `json:"created_at"`
+	// Static sites: optional build command and output directory overrides.
+	BuildCommand string `json:"build_command,omitempty"`
+	OutputDir    string `json:"output_dir,omitempty"`
+	// GitHubInstallationID is the GitHub App installation for RepoURL.
+	GitHubInstallationID int64  `json:"github_installation_id,omitempty"`
+	CreatedAt            string `json:"created_at"`
 }
 
 const projectCols = `id, name, COALESCE(repo_url, ''), prod_branch, root_dir, build_type,
-	COALESCE(image, ''), port, cpu_limit, memory_limit_mb, created_at`
+	COALESCE(image, ''), port, cpu_limit, memory_limit_mb, COALESCE(build_command, ''),
+	COALESCE(output_dir, ''), COALESCE(github_installation_id, 0), created_at`
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var p Project
 	var cpu sql.NullFloat64
 	var mem sql.NullInt64
 	err := row.Scan(&p.ID, &p.Name, &p.RepoURL, &p.ProdBranch, &p.RootDir, &p.BuildType,
-		&p.Image, &p.Port, &cpu, &mem, &p.CreatedAt)
+		&p.Image, &p.Port, &cpu, &mem, &p.BuildCommand, &p.OutputDir, &p.GitHubInstallationID, &p.CreatedAt)
 	if cpu.Valid {
 		p.CPULimit = &cpu.Float64
 	}
@@ -110,7 +120,7 @@ func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 // CreateProject inserts a project, filling in defaults and its ID.
 func (s *Store) CreateProject(ctx context.Context, p Project) (Project, error) {
 	if !ValidProjectName(p.Name) {
-		return Project{}, fmt.Errorf("invalid project name %q: use 1-40 lowercase letters, digits or dashes", p.Name)
+		return Project{}, fmt.Errorf("invalid project name %q: use 1-40 lowercase letters, digits or single dashes", p.Name)
 	}
 	if p.BuildType == "" {
 		p.BuildType = BuildAuto
@@ -126,9 +136,11 @@ func (s *Store) CreateProject(ctx context.Context, p Project) (Project, error) {
 	}
 	p.ID = ids.New("prj")
 	_, err := s.DB.ExecContext(ctx, `INSERT INTO projects
-		(id, name, repo_url, prod_branch, root_dir, build_type, image, port, cpu_limit, memory_limit_mb)
-		VALUES (?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?, ?, ?)`,
-		p.ID, p.Name, p.RepoURL, p.ProdBranch, p.RootDir, p.BuildType, p.Image, p.Port, p.CPULimit, p.MemoryLimitMB)
+		(id, name, repo_url, prod_branch, root_dir, build_type, image, port, cpu_limit, memory_limit_mb,
+		 build_command, output_dir)
+		VALUES (?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
+		p.ID, p.Name, p.RepoURL, p.ProdBranch, p.RootDir, p.BuildType, p.Image, p.Port, p.CPULimit, p.MemoryLimitMB,
+		p.BuildCommand, p.OutputDir)
 	if isUniqueErr(err) {
 		return Project{}, fmt.Errorf("project %q: %w", p.Name, ErrConflict)
 	}
@@ -163,11 +175,13 @@ func (s *Store) ListProjects(ctx context.Context) ([]Project, error) {
 	return out, rows.Err()
 }
 
-// UpdateProjectSettings changes a project's build settings.
+// UpdateProjectSettings changes a project's build and git settings.
 func (s *Store) UpdateProjectSettings(ctx context.Context, p Project) error {
 	res, err := s.DB.ExecContext(ctx, `UPDATE projects SET build_type = ?, image = NULLIF(?, ''),
-		port = ?, root_dir = ?, cpu_limit = ?, memory_limit_mb = ? WHERE id = ?`,
-		p.BuildType, p.Image, p.Port, p.RootDir, p.CPULimit, p.MemoryLimitMB, p.ID)
+		port = ?, root_dir = ?, cpu_limit = ?, memory_limit_mb = ?, build_command = NULLIF(?, ''),
+		output_dir = NULLIF(?, ''), repo_url = NULLIF(?, ''), prod_branch = ? WHERE id = ?`,
+		p.BuildType, p.Image, p.Port, p.RootDir, p.CPULimit, p.MemoryLimitMB, p.BuildCommand,
+		p.OutputDir, p.RepoURL, p.ProdBranch, p.ID)
 	if err != nil {
 		return err
 	}
@@ -177,7 +191,42 @@ func (s *Store) UpdateProjectSettings(ctx context.Context, p Project) error {
 	return nil
 }
 
+// ProjectsForRepo returns the projects connected to a GitHub repo
+// ("owner/name", compared case-insensitively).
+func (s *Store) ProjectsForRepo(ctx context.Context, repo string) ([]Project, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+projectCols+` FROM projects
+		WHERE lower(repo_url) = lower(?) ORDER BY name`, repo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Project
+	for rows.Next() {
+		p, err := scanProject(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// SetGitHubInstallation records which App installation can read the repo.
+func (s *Store) SetGitHubInstallation(ctx context.Context, projectID string, installationID int64) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE projects SET github_installation_id = ? WHERE id = ?`,
+		installationID, projectID)
+	return err
+}
+
 // ---- Deployments ----
+
+// Deployment sources.
+const (
+	SourceUpload   = "upload"   // tarball uploaded by the CLI
+	SourceGit      = "git"      // fetched from GitHub at GitSHA
+	SourceImage    = "image"    // project's prebuilt image
+	SourceRollback = "rollback" // reuses RollbackOf's artifact
+)
 
 // Deployment is one build-and-run of a project.
 type Deployment struct {
@@ -193,20 +242,38 @@ type Deployment struct {
 	URL           string `json:"url,omitempty"`
 	BuildStrategy string `json:"build_strategy,omitempty"`
 	Error         string `json:"error,omitempty"`
-	CreatedAt     string `json:"created_at"`
-	StartedAt     string `json:"started_at,omitempty"`
-	FinishedAt    string `json:"finished_at,omitempty"`
+	SourceKind    string `json:"source_kind"`
+	RollbackOf    string `json:"rollback_of,omitempty"`
+	PreviewKey    string `json:"preview_key,omitempty"`
+	PRNumber      int    `json:"pr_number,omitempty"`
+	Repo          string `json:"repo,omitempty"`
+	StaticRoot    string `json:"static_root,omitempty"`
+	// ArtifactRemoved means the image or static files were cleaned up, so
+	// the deployment can no longer be rolled back to.
+	ArtifactRemoved bool   `json:"artifact_removed,omitempty"`
+	CreatedAt       string `json:"created_at"`
+	StartedAt       string `json:"started_at,omitempty"`
+	FinishedAt      string `json:"finished_at,omitempty"`
+}
+
+// HasArtifact reports whether there is a built image or static output to
+// run (and so to roll back to).
+func (d Deployment) HasArtifact() bool {
+	return !d.ArtifactRemoved && (d.StaticRoot != "" || d.Image != "")
 }
 
 const deploymentCols = `id, project_id, environment, COALESCE(git_sha, ''), COALESCE(git_ref, ''),
 	status, COALESCE(image, ''), COALESCE(container_id, ''), COALESCE(host_port, 0), COALESCE(url, ''),
-	COALESCE(build_strategy, ''), COALESCE(error, ''), created_at, COALESCE(started_at, ''),
-	COALESCE(finished_at, '')`
+	COALESCE(build_strategy, ''), COALESCE(error, ''), source_kind, COALESCE(rollback_of, ''), preview_key,
+	COALESCE(pr_number, 0), COALESCE(repo, ''), COALESCE(static_root, ''), artifact_removed,
+	created_at, COALESCE(started_at, ''), COALESCE(finished_at, '')`
 
 func scanDeployment(row interface{ Scan(...any) error }) (Deployment, error) {
 	var d Deployment
 	err := row.Scan(&d.ID, &d.ProjectID, &d.Environment, &d.GitSHA, &d.GitRef, &d.Status, &d.Image,
-		&d.ContainerID, &d.HostPort, &d.URL, &d.BuildStrategy, &d.Error, &d.CreatedAt, &d.StartedAt, &d.FinishedAt)
+		&d.ContainerID, &d.HostPort, &d.URL, &d.BuildStrategy, &d.Error, &d.SourceKind, &d.RollbackOf,
+		&d.PreviewKey, &d.PRNumber, &d.Repo, &d.StaticRoot, &d.ArtifactRemoved,
+		&d.CreatedAt, &d.StartedAt, &d.FinishedAt)
 	return d, err
 }
 
@@ -215,10 +282,18 @@ func (s *Store) CreateDeployment(ctx context.Context, d Deployment) (Deployment,
 	if d.Environment == "" {
 		d.Environment = EnvProduction
 	}
+	if d.SourceKind == "" {
+		d.SourceKind = SourceUpload
+	}
+	if (d.Environment == EnvPreview) != (d.PreviewKey != "") {
+		return Deployment{}, errors.New("preview deployments need a preview key, and only they may have one")
+	}
 	d.ID = ids.New("dpl")
-	_, err := s.DB.ExecContext(ctx, `INSERT INTO deployments (id, project_id, environment, git_sha, git_ref, status)
-		VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)`,
-		d.ID, d.ProjectID, d.Environment, d.GitSHA, d.GitRef, StatusQueued)
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO deployments (id, project_id, environment, git_sha, git_ref,
+		status, source_kind, rollback_of, preview_key, pr_number, repo, image)
+		VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, NULLIF(?, ''), ?, NULLIF(?, 0), NULLIF(?, ''), NULLIF(?, ''))`,
+		d.ID, d.ProjectID, d.Environment, d.GitSHA, d.GitRef, StatusQueued, d.SourceKind, d.RollbackOf,
+		d.PreviewKey, d.PRNumber, d.Repo, d.Image)
 	if err != nil {
 		return Deployment{}, err
 	}
@@ -243,6 +318,23 @@ func (s *Store) ListDeployments(ctx context.Context, projectID string, limit int
 func (s *Store) ActiveDeployments(ctx context.Context) ([]Deployment, error) {
 	return s.queryDeployments(ctx, `SELECT `+deploymentCols+` FROM deployments
 		WHERE status = ? ORDER BY created_at`, StatusReady)
+}
+
+// ActiveIn returns the ready deployments of a project's environment group
+// (production, or one preview key), oldest first.
+func (s *Store) ActiveIn(ctx context.Context, projectID, env, previewKey string) ([]Deployment, error) {
+	return s.queryDeployments(ctx, `SELECT `+deploymentCols+` FROM deployments
+		WHERE project_id = ? AND environment = ? AND preview_key = ? AND status = ?
+		ORDER BY created_at, rowid`, projectID, env, previewKey, StatusReady)
+}
+
+// RetiredWithArtifacts returns a project's finished, non-serving
+// deployments that still have an image or static files, newest first.
+func (s *Store) RetiredWithArtifacts(ctx context.Context, projectID string) ([]Deployment, error) {
+	return s.queryDeployments(ctx, `SELECT `+deploymentCols+` FROM deployments
+		WHERE project_id = ? AND status IN (?, ?, ?) AND artifact_removed = 0
+		  AND (static_root IS NOT NULL OR image IS NOT NULL)
+		ORDER BY created_at DESC, rowid DESC`, projectID, StatusSuperseded, StatusFailed, StatusCancelled)
 }
 
 // UnfinishedDeployments returns deployments that were queued or in progress.
@@ -277,6 +369,9 @@ type DeploymentUpdate struct {
 	URL           *string
 	BuildStrategy *string
 	Error         *string
+	StaticRoot    *string
+	// ArtifactRemoved can only be set (to true).
+	ArtifactRemoved bool
 }
 
 // UpdateDeployment applies u. Moving to building stamps started_at;
@@ -314,6 +409,12 @@ func (s *Store) UpdateDeployment(ctx context.Context, id string, u DeploymentUpd
 	}
 	if u.Error != nil {
 		add("error", *u.Error)
+	}
+	if u.StaticRoot != nil {
+		add("static_root", *u.StaticRoot)
+	}
+	if u.ArtifactRemoved {
+		add("artifact_removed", 1)
 	}
 	if len(sets) == 0 {
 		return nil

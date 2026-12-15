@@ -439,6 +439,16 @@ func hostPort(p int) string {
 	return strconv.Itoa(p)
 }
 
+// RemoveImage untags (and, if unused, deletes) an image. It fails if a
+// container still uses it.
+func (d *Docker) RemoveImage(ctx context.Context, ref string) error {
+	err := d.doJSON(ctx, http.MethodDelete, "/images/"+ref, nil, nil, nil)
+	if isNotFound(err) {
+		return nil
+	}
+	return err
+}
+
 // ImageExposedPorts returns the TCP ports declared with EXPOSE, sorted.
 func (d *Docker) ImageExposedPorts(ctx context.Context, ref string) ([]int, error) {
 	var r struct {

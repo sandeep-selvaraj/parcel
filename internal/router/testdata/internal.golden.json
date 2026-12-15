@@ -35,6 +35,68 @@
             {
               "handle": [
                 {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "rewrite",
+                          "uri": "{http.matchers.file.relative}"
+                        },
+                        {
+                          "encodings": {
+                            "gzip": {},
+                            "zstd": {}
+                          },
+                          "handler": "encode",
+                          "prefer": [
+                            "zstd",
+                            "gzip"
+                          ]
+                        },
+                        {
+                          "handler": "file_server",
+                          "root": "/var/lib/parcel-static/dpl_1"
+                        }
+                      ],
+                      "match": [
+                        {
+                          "file": {
+                            "root": "/var/lib/parcel-static/dpl_1",
+                            "try_files": [
+                              "{http.request.uri.path}",
+                              "{http.request.uri.path}/index.html",
+                              "/index.html"
+                            ]
+                          }
+                        }
+                      ],
+                      "terminal": true
+                    },
+                    {
+                      "handle": [
+                        {
+                          "body": "Not found\n",
+                          "handler": "static_response",
+                          "status_code": 404
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "docs.apps.example.com"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "handle": [
+                {
                   "flush_interval": -1,
                   "handler": "reverse_proxy",
                   "upstreams": [

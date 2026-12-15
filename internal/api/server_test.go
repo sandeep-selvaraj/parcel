@@ -29,9 +29,12 @@ type fakePinger struct{ err error }
 func (f fakePinger) Ping(context.Context) error { return f.err }
 
 type fakeEnqueuer struct {
-	mu  sync.Mutex
-	ids []string
-	err error
+	mu        sync.Mutex
+	ids       []string
+	err       error
+	rollbacks []string
+	teardowns []string
+	syncs     int
 }
 
 func (f *fakeEnqueuer) Enqueue(id string) error {
@@ -42,6 +45,52 @@ func (f *fakeEnqueuer) Enqueue(id string) error {
 	}
 	f.ids = append(f.ids, id)
 	return nil
+}
+
+func (f *fakeEnqueuer) Rollback(_ context.Context, id string) (store.Deployment, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rollbacks = append(f.rollbacks, id)
+	return store.Deployment{ID: "dep_rollback", RollbackOf: id, Status: store.StatusQueued}, nil
+}
+
+func (f *fakeEnqueuer) TeardownPreview(_ context.Context, projectID, key string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.teardowns = append(f.teardowns, key)
+	if key == "missing" {
+		return 0, nil
+	}
+	return 1, nil
+}
+
+func (f *fakeEnqueuer) Sync(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.syncs++
+	return nil
+}
+
+func (f *fakeEnqueuer) Host(name, key string) string {
+	if key != "" {
+		return name + "--" + key + ".apps.test"
+	}
+	return name + ".apps.test"
+}
+func (f *fakeEnqueuer) URL(host string) string { return "https://" + host }
+func (f *fakeEnqueuer) AppsDomain() string     { return "apps.test" }
+func (f *fakeEnqueuer) APIHost() string        { return "parcel.test" }
+
+// fakeChecker verifies domains whose name starts with "ok.".
+type fakeChecker struct{ st *store.Store }
+
+func (c fakeChecker) CheckOne(ctx context.Context, d store.Domain) (bool, error) {
+	ok := strings.HasPrefix(d.Hostname, "ok.")
+	msg := ""
+	if !ok {
+		msg = "no DNS records"
+	}
+	return ok, c.st.RecordDomainCheck(ctx, d.Hostname, ok, msg)
 }
 
 // fakeRuntime implements only ContainerLogs; other methods panic.
@@ -77,6 +126,7 @@ func newEnv(t *testing.T) *env {
 	s := New(Deps{
 		Checks: map[string]Pinger{"database": st}, Store: st, Box: box, Deployer: enq,
 		Logs: logs, Runtime: fakeRuntime{}, SourceDir: filepath.Join(dir, "sources"),
+		Domains: fakeChecker{st}, PublicIPs: []string{"203.0.113.7"},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	srv := httptest.NewServer(s.Handler())

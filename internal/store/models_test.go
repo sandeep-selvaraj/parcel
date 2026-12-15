@@ -178,3 +178,118 @@ func TestAPITokens(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectNamesRejectDoubleDash(t *testing.T) {
+	if ValidProjectName("my--app") {
+		t.Fatal(`"--" must be rejected: it separates project and preview key in hosts`)
+	}
+	if !ValidProjectName("my-app") {
+		t.Fatal("single dash rejected")
+	}
+}
+
+func TestPhase2ProjectAndDeploymentFields(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	p, err := s.CreateProject(ctx, Project{Name: "site", BuildType: BuildStatic, BuildCommand: "npm run docs", OutputDir: "site"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.BuildCommand != "npm run docs" || p.OutputDir != "site" {
+		t.Fatalf("static settings not stored: %+v", p)
+	}
+	p.RepoURL, p.ProdBranch = "Acme/Site", "trunk"
+	if err := s.UpdateProjectSettings(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetGitHubInstallation(ctx, p.ID, 42); err != nil {
+		t.Fatal(err)
+	}
+	byRepo, _ := s.ProjectsForRepo(ctx, "acme/site")
+	if len(byRepo) != 1 || byRepo[0].GitHubInstallationID != 42 || byRepo[0].ProdBranch != "trunk" {
+		t.Fatalf("ProjectsForRepo = %+v", byRepo)
+	}
+
+	if _, err := s.CreateDeployment(ctx, Deployment{ProjectID: p.ID, Environment: EnvPreview}); err == nil {
+		t.Fatal("preview without key accepted")
+	}
+	if _, err := s.CreateDeployment(ctx, Deployment{ProjectID: p.ID, PreviewKey: "pr-1"}); err == nil {
+		t.Fatal("production with preview key accepted")
+	}
+	pr, err := s.CreateDeployment(ctx, Deployment{ProjectID: p.ID, Environment: EnvPreview, PreviewKey: "pr-7",
+		PRNumber: 7, SourceKind: SourceGit, Repo: "acme/site", GitSHA: "abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.SourceKind != SourceGit || pr.PRNumber != 7 || pr.PreviewKey != "pr-7" || pr.Repo != "acme/site" {
+		t.Fatalf("preview deployment = %+v", pr)
+	}
+	s.UpdateDeployment(ctx, pr.ID, DeploymentUpdate{Status: Ptr(StatusReady), StaticRoot: Ptr("/srv/static/x")})
+	active, _ := s.ActiveIn(ctx, p.ID, EnvPreview, "pr-7")
+	if len(active) != 1 || !active[0].HasArtifact() {
+		t.Fatalf("ActiveIn = %+v", active)
+	}
+	if other, _ := s.ActiveIn(ctx, p.ID, EnvProduction, ""); len(other) != 0 {
+		t.Fatalf("production group should be empty: %+v", other)
+	}
+
+	s.UpdateDeployment(ctx, pr.ID, DeploymentUpdate{Status: Ptr(StatusSuperseded)})
+	retired, _ := s.RetiredWithArtifacts(ctx, p.ID)
+	if len(retired) != 1 {
+		t.Fatalf("retired = %+v", retired)
+	}
+	s.UpdateDeployment(ctx, pr.ID, DeploymentUpdate{ArtifactRemoved: true})
+	if retired, _ = s.RetiredWithArtifacts(ctx, p.ID); len(retired) != 0 {
+		t.Fatalf("removed artifact still listed: %+v", retired)
+	}
+	got, _ := s.GetDeployment(ctx, pr.ID)
+	if got.HasArtifact() {
+		t.Fatal("HasArtifact true after removal")
+	}
+}
+
+func TestDomains(t *testing.T) {
+	ctx := context.Background()
+	s := openTest(t)
+	p, _ := s.CreateProject(ctx, Project{Name: "web"})
+	q, _ := s.CreateProject(ctx, Project{Name: "api"})
+
+	for in, want := range map[string]string{"WWW.Example.com.": "www.example.com", " shop.example.co.uk ": "shop.example.co.uk"} {
+		if got, err := NormalizeHostname(in); err != nil || got != want {
+			t.Errorf("NormalizeHostname(%q) = %q, %v", in, got, err)
+		}
+	}
+	for _, bad := range []string{"", "localhost", "*.example.com", "1.2.3.4", "exa mple.com", "-a.com", "a.com:443"} {
+		if _, err := NormalizeHostname(bad); err == nil {
+			t.Errorf("NormalizeHostname(%q) accepted", bad)
+		}
+	}
+
+	d, err := s.AddDomain(ctx, p.ID, "www.example.com")
+	if err != nil || d.Verified {
+		t.Fatalf("AddDomain = %+v, %v", d, err)
+	}
+	if _, err := s.AddDomain(ctx, q.ID, "www.example.com"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("domain claimed twice: %v", err)
+	}
+	s.RecordDomainCheck(ctx, "www.example.com", false, "no A record")
+	d, _ = s.GetDomain(ctx, "www.example.com")
+	if d.Verified || d.LastError != "no A record" || d.LastCheckedAt == "" {
+		t.Fatalf("after failed check: %+v", d)
+	}
+	s.RecordDomainCheck(ctx, "www.example.com", true, "")
+	s.RecordDomainCheck(ctx, "www.example.com", false, "dns timeout")
+	d, _ = s.GetDomain(ctx, "www.example.com")
+	if !d.Verified || d.VerifiedAt == "" {
+		t.Fatalf("a failed re-check must not un-verify: %+v", d)
+	}
+	if ds, _ := s.ListDomains(ctx, q.ID); len(ds) != 0 {
+		t.Fatalf("other project's domains = %+v", ds)
+	}
+	if err := s.DeleteDomain(ctx, q.ID, "www.example.com"); !errors.Is(err, ErrNotFound) {
+		t.Fatal("deleted another project's domain")
+	}
+	if err := s.DeleteDomain(ctx, p.ID, "www.example.com"); err != nil {
+		t.Fatal(err)
+	}
+}

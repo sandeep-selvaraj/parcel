@@ -19,7 +19,9 @@ var (
 
 // Extract unpacks a gzipped tarball into dst, rejecting entries that would
 // land outside dst (absolute paths, "..", or symlinks pointing out).
-func Extract(tarball, dst string) error {
+// strip removes that many leading path components from every entry, like
+// tar --strip-components (GitHub tarballs wrap everything in one folder).
+func Extract(tarball, dst string, strip int) error {
 	f, err := os.Open(tarball)
 	if err != nil {
 		return err
@@ -30,10 +32,24 @@ func Extract(tarball, dst string) error {
 		return fmt.Errorf("source is not a gzipped tarball: %w", err)
 	}
 	defer gz.Close()
-	return extractTar(tar.NewReader(gz), dst)
+	return extractTar(tar.NewReader(gz), dst, strip)
 }
 
-func extractTar(tr *tar.Reader, dst string) error {
+// stripPath drops the first n components of a slash-separated path,
+// returning "" when nothing is left.
+func stripPath(name string, n int) string {
+	name = strings.TrimPrefix(name, "./")
+	for i := 0; i < n; i++ {
+		j := strings.IndexByte(name, '/')
+		if j < 0 {
+			return ""
+		}
+		name = name[j+1:]
+	}
+	return name
+}
+
+func extractTar(tr *tar.Reader, dst string, strip int) error {
 	dst, err := filepath.Abs(dst)
 	if err != nil {
 		return err
@@ -55,7 +71,14 @@ func extractTar(tr *tar.Reader, dst string) error {
 		if files > MaxSourceFiles {
 			return fmt.Errorf("source has more than %d files", MaxSourceFiles)
 		}
-		target, err := within(dst, hdr.Name)
+		if hdr.Typeflag == tar.TypeXGlobalHeader {
+			continue // GitHub tarballs carry a pax header with the commit
+		}
+		name := stripPath(hdr.Name, strip)
+		if name == "" {
+			continue
+		}
+		target, err := within(dst, name)
 		if err != nil {
 			return err
 		}
@@ -92,7 +115,7 @@ func extractTar(tr *tar.Reader, dst string) error {
 			if filepath.IsAbs(hdr.Linkname) {
 				return fmt.Errorf("symlink %s points to absolute path %s", hdr.Name, hdr.Linkname)
 			}
-			if _, err := within(dst, filepath.Join(filepath.Dir(hdr.Name), hdr.Linkname)); err != nil {
+			if _, err := within(dst, filepath.Join(filepath.Dir(name), hdr.Linkname)); err != nil {
 				return fmt.Errorf("symlink %s escapes the source directory", hdr.Name)
 			}
 			if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {

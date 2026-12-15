@@ -26,12 +26,20 @@ const (
 	TLSOff      = "off"
 )
 
-// Route sends requests for Host to Upstream ("127.0.0.1:port").
+// Route serves Host either by proxying to Upstream ("127.0.0.1:port") or,
+// for static sites, from the files in Root.
 type Route struct {
 	Host     string
 	Upstream string
 	// Stream disables response buffering (for SSE/streaming APIs).
 	Stream bool
+
+	// Root is a directory of static files to serve instead of proxying.
+	Root string
+	// SPA serves /index.html for paths that don't match a file, so
+	// client-side routers work. Otherwise unknown paths get 404.html if
+	// present, or a plain 404.
+	SPA bool
 }
 
 // Router applies the full set of routes.
@@ -107,6 +115,41 @@ func (c *Caddy) Apply(ctx context.Context, routes []Route) error {
 
 type obj = map[string]any
 
+// staticHandler serves files from root: try the path, then path/index.html,
+// then (for SPAs) /index.html; compress responses.
+func staticHandler(root string, spa bool) obj {
+	tryFiles := []string{"{http.request.uri.path}", "{http.request.uri.path}/index.html"}
+	if spa {
+		tryFiles = append(tryFiles, "/index.html")
+	}
+	encode := obj{"handler": "encode", "encodings": obj{"zstd": obj{}, "gzip": obj{}}, "prefer": []string{"zstd", "gzip"}}
+	routes := []any{
+		obj{
+			"match": []any{obj{"file": obj{"root": root, "try_files": tryFiles}}},
+			"handle": []any{
+				obj{"handler": "rewrite", "uri": "{http.matchers.file.relative}"},
+				encode,
+				obj{"handler": "file_server", "root": root},
+			},
+			"terminal": true,
+		},
+	}
+	if !spa {
+		// Sites with a 404.html get it for missing paths, with a 404 status.
+		routes = append(routes, obj{
+			"match": []any{obj{"file": obj{"root": root, "try_files": []string{"/404.html"}}}},
+			"handle": []any{
+				obj{"handler": "rewrite", "uri": "/404.html"},
+				encode,
+				obj{"handler": "file_server", "root": root, "status_code": 404},
+			},
+			"terminal": true,
+		})
+	}
+	routes = append(routes, obj{"handle": []any{obj{"handler": "static_response", "status_code": 404, "body": "Not found\n"}}})
+	return obj{"handler": "subroute", "routes": routes}
+}
+
 // BuildConfig returns the Caddy JSON config for routes. It is pure so it
 // can be tested without Caddy.
 func BuildConfig(opts Options, routes []Route) (obj, error) {
@@ -126,16 +169,26 @@ func BuildConfig(opts Options, routes []Route) (obj, error) {
 			return nil, fmt.Errorf("duplicate route for host %s", r.Host)
 		}
 		seen[r.Host] = true
-		proxy := obj{
-			"handler":   "reverse_proxy",
-			"upstreams": []any{obj{"dial": r.Upstream}},
-		}
-		if r.Stream {
-			proxy["flush_interval"] = -1
+		var handler obj
+		switch {
+		case r.Root != "" && r.Upstream != "":
+			return nil, fmt.Errorf("route for %s has both a root and an upstream", r.Host)
+		case r.Root != "":
+			handler = staticHandler(r.Root, r.SPA)
+		case r.Upstream != "":
+			handler = obj{
+				"handler":   "reverse_proxy",
+				"upstreams": []any{obj{"dial": r.Upstream}},
+			}
+			if r.Stream {
+				handler["flush_interval"] = -1
+			}
+		default:
+			return nil, fmt.Errorf("route for %s has neither a root nor an upstream", r.Host)
 		}
 		caddyRoutes = append(caddyRoutes, obj{
 			"match":    []any{obj{"host": []string{r.Host}}},
-			"handle":   []any{proxy},
+			"handle":   []any{handler},
 			"terminal": true,
 		})
 	}

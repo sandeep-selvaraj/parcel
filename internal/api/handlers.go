@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -38,6 +39,18 @@ type projectRequest struct {
 	RootDir       *string  `json:"root_dir"`
 	CPULimit      *float64 `json:"cpu_limit"`
 	MemoryLimitMB *int     `json:"memory_limit_mb"`
+	BuildCommand  *string  `json:"build_command"`
+	OutputDir     *string  `json:"output_dir"`
+	// Repo connects a GitHub repository, "owner/name" ("" disconnects).
+	Repo       *string `json:"repo"`
+	ProdBranch *string `json:"prod_branch"`
+}
+
+var repoRE = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`)
+var branchRE = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+
+func relPath(p string) bool {
+	return !filepath.IsAbs(p) && !strings.HasPrefix(filepath.Clean(p), "..")
 }
 
 func validBuildType(t string) bool {
@@ -68,6 +81,31 @@ func (req projectRequest) apply(p *store.Project) error {
 	if req.MemoryLimitMB != nil {
 		p.MemoryLimitMB = req.MemoryLimitMB
 	}
+	if req.BuildCommand != nil {
+		p.BuildCommand = strings.TrimSpace(*req.BuildCommand)
+	}
+	if req.OutputDir != nil {
+		p.OutputDir = strings.TrimSpace(*req.OutputDir)
+	}
+	if req.Repo != nil {
+		repo := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(*req.Repo), "https://github.com/"), ".git")
+		if repo != "" && !repoRE.MatchString(repo) {
+			return fmt.Errorf("repo must be owner/name")
+		}
+		if repo != p.RepoURL {
+			p.GitHubInstallationID = 0 // learned again from the next webhook
+		}
+		p.RepoURL = repo
+	}
+	if req.ProdBranch != nil {
+		if !branchRE.MatchString(*req.ProdBranch) || strings.Contains(*req.ProdBranch, "..") {
+			return fmt.Errorf("invalid prod_branch")
+		}
+		p.ProdBranch = *req.ProdBranch
+	}
+	if p.OutputDir != "" && !relPath(p.OutputDir) {
+		return fmt.Errorf("output_dir must be a relative path inside the source")
+	}
 	if p.BuildType != "" && !validBuildType(p.BuildType) {
 		return fmt.Errorf("build_type must be auto, dockerfile, image or static")
 	}
@@ -77,7 +115,7 @@ func (req projectRequest) apply(p *store.Project) error {
 	if p.Port != 0 && (p.Port < 1 || p.Port > 65535) {
 		return fmt.Errorf("port must be between 1 and 65535")
 	}
-	if p.RootDir != "" && (filepath.IsAbs(p.RootDir) || strings.HasPrefix(filepath.Clean(p.RootDir), "..")) {
+	if p.RootDir != "" && !relPath(p.RootDir) {
 		return fmt.Errorf("root_dir must be a relative path inside the source")
 	}
 	if p.CPULimit != nil && *p.CPULimit <= 0 {
@@ -189,8 +227,20 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := r.URL.Query()
+	env, key := store.EnvProduction, q.Get("preview")
+	if key != "" {
+		if !previewKeyRE.MatchString(key) {
+			writeError(w, http.StatusBadRequest, "preview must be 1-30 lowercase letters, digits or single dashes")
+			return
+		}
+		env = store.EnvPreview
+	}
+	kind := store.SourceUpload
+	if !needsSource {
+		kind = store.SourceImage
+	}
 	dep, err := s.Store.CreateDeployment(r.Context(), store.Deployment{
-		ProjectID: p.ID, Environment: store.EnvProduction,
+		ProjectID: p.ID, Environment: env, PreviewKey: key, SourceKind: kind,
 		GitSHA: q.Get("git_sha"), GitRef: q.Get("git_ref"),
 	})
 	if err != nil {

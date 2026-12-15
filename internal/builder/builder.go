@@ -35,6 +35,8 @@ type Request struct {
 	WorkDir string
 	// RootDir is the app's directory inside the source ("." for the root).
 	RootDir string
+	// StripComponents drops leading path components when extracting.
+	StripComponents int
 	// Strategy is StrategyAuto, StrategyDockerfile or StrategyRailpack.
 	Strategy string
 	// Tag is the image tag to produce.
@@ -48,9 +50,11 @@ type Result struct {
 	Strategy string // the strategy actually used
 }
 
-// Builder builds images.
+// Builder builds images and static sites.
 type Builder interface {
 	Build(ctx context.Context, req Request) (Result, error)
+	// BuildStatic writes a static site's files to req.OutDir.
+	BuildStatic(ctx context.Context, req StaticRequest) (Result, error)
 }
 
 // Runner executes a command, streaming its combined output to log.
@@ -93,19 +97,13 @@ func (d *Docker) Build(ctx context.Context, req Request) (Result, error) {
 	}
 	logf := func(format string, args ...any) { fmt.Fprintf(req.Log, "==> "+format+"\n", args...) }
 
-	if err := Extract(req.Source, req.WorkDir); err != nil {
+	ctxDir, err := extractSource(req.Source, req.WorkDir, req.RootDir, req.StripComponents)
+	if err != nil {
 		return Result{}, err
 	}
 	rootDir := req.RootDir
 	if rootDir == "" {
 		rootDir = "."
-	}
-	ctxDir, err := within(req.WorkDir, rootDir)
-	if err != nil {
-		return Result{}, fmt.Errorf("root directory: %w", err)
-	}
-	if st, err := os.Stat(ctxDir); err != nil || !st.IsDir() {
-		return Result{}, fmt.Errorf("root directory %q not found in source", rootDir)
 	}
 
 	strategy := req.Strategy
@@ -113,10 +111,7 @@ func (d *Docker) Build(ctx context.Context, req Request) (Result, error) {
 		strategy = DetectStrategy(ctxDir)
 	}
 
-	env := []string{"BUILDX_NO_DEFAULT_ATTESTATIONS=1"}
-	if d.DockerHost != "" {
-		env = append(env, "DOCKER_HOST="+d.DockerHost)
-	}
+	env := d.buildEnv()
 	args := []string{"buildx", "build", "--load", "--progress=plain", "--tag", req.Tag}
 
 	switch strategy {
@@ -153,6 +148,32 @@ func (d *Docker) Build(ctx context.Context, req Request) (Result, error) {
 	}
 	logf("Built image %s", req.Tag)
 	return Result{Strategy: strategy}, nil
+}
+
+func (d *Docker) buildEnv() []string {
+	env := []string{"BUILDX_NO_DEFAULT_ATTESTATIONS=1"}
+	if d.DockerHost != "" {
+		env = append(env, "DOCKER_HOST="+d.DockerHost)
+	}
+	return env
+}
+
+// extractSource unpacks the source and returns the app directory in it.
+func extractSource(source, workDir, rootDir string, strip int) (string, error) {
+	if err := Extract(source, workDir, strip); err != nil {
+		return "", err
+	}
+	if rootDir == "" {
+		rootDir = "."
+	}
+	ctxDir, err := within(workDir, rootDir)
+	if err != nil {
+		return "", fmt.Errorf("root directory: %w", err)
+	}
+	if st, err := os.Stat(ctxDir); err != nil || !st.IsDir() {
+		return "", fmt.Errorf("root directory %q not found in source", rootDir)
+	}
+	return ctxDir, nil
 }
 
 // DetectStrategy picks Dockerfile when the directory has one, else Railpack.

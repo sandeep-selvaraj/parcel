@@ -292,3 +292,20 @@ func TestContainerLogsDemux(t *testing.T) {
 		t.Fatalf("logs = %q", out)
 	}
 }
+
+func TestRemoveImage(t *testing.T) {
+	d, f := newFake(t, map[string]http.HandlerFunc{
+		"DELETE /images/parcel/web:abc": func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`[{"Untagged":"parcel/web:abc"}]`))
+		},
+	})
+	if err := d.RemoveImage(context.Background(), "parcel/web:abc"); err != nil {
+		t.Fatal(err)
+	}
+	if !f.called("DELETE /images/parcel/web:abc") {
+		t.Fatal("image not deleted")
+	}
+	if err := d.RemoveImage(context.Background(), "parcel/gone:1"); err != nil {
+		t.Fatalf("missing image should be a no-op: %v", err)
+	}
+}

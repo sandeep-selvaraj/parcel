@@ -183,6 +183,7 @@ install_parceld() {
 
 	install -d -m 0750 -o root -g parcel "$CONF_DIR"
 	install -d -m 0750 -o parcel -g parcel "$DATA_DIR"
+	install -d -m 0755 -o parcel -g parcel /var/lib/parcel-static
 
 	if [ ! -f "$CONF_DIR/parceld.env" ]; then
 		install -m 0640 -o root -g parcel "$WORK/deploy/parceld.env.example" "$CONF_DIR/parceld.env"

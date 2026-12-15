@@ -22,19 +22,39 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Enqueuer schedules deployments (implemented by deployer.Deployer).
-type Enqueuer interface {
+// Deployer runs deployments (implemented by deployer.Deployer).
+type Deployer interface {
 	Enqueue(id string) error
+	Rollback(ctx context.Context, targetID string) (store.Deployment, error)
+	TeardownPreview(ctx context.Context, projectID, previewKey string) (int, error)
+	Sync(ctx context.Context) error
+	// Host is the hostname a project (or one of its previews) is served at.
+	Host(projectName, previewKey string) string
+	URL(host string) string
+	AppsDomain() string
+	APIHost() string
+}
+
+// DomainChecker verifies custom domains (implemented by domains.Watcher).
+type DomainChecker interface {
+	CheckOne(ctx context.Context, d store.Domain) (bool, error)
 }
 
 // Deps are the API's dependencies.
 type Deps struct {
 	// Checks maps a dependency name (e.g. "database", "docker") to its
 	// health check; /healthz fails if any of them fails.
-	Checks    map[string]Pinger
-	Store     *store.Store
-	Box       store.Sealer
-	Deployer  Enqueuer
+	Checks   map[string]Pinger
+	Store    *store.Store
+	Box      store.Sealer
+	Deployer Deployer
+	Domains  DomainChecker
+	// PublicIPs are shown in DNS instructions for custom domains.
+	PublicIPs []string
+	// GitHubWebhook, if set, is served at POST /webhooks/github.
+	GitHubWebhook http.Handler
+	// UI, if set, serves the dashboard for paths outside /api.
+	UI        http.Handler
 	Logs      *logstream.Store
 	Runtime   runtime.Runtime
 	SourceDir string
@@ -81,6 +101,20 @@ func (s *Server) Handler() http.Handler {
 	authed("DELETE /api/v1/projects/{project}/env/{key}", s.deleteEnv)
 	authed("GET /api/v1/deployments/{id}", s.getDeployment)
 	authed("GET /api/v1/deployments/{id}/events", s.deploymentEvents)
+	authed("POST /api/v1/deployments/{id}/rollback", s.rollback)
+	authed("GET /api/v1/projects/{project}/previews", s.listPreviews)
+	authed("DELETE /api/v1/projects/{project}/previews/{key}", s.deletePreview)
+	authed("GET /api/v1/projects/{project}/domains", s.listDomains)
+	authed("POST /api/v1/projects/{project}/domains", s.addDomain)
+	authed("POST /api/v1/projects/{project}/domains/{hostname}/verify", s.verifyDomain)
+	authed("DELETE /api/v1/projects/{project}/domains/{hostname}", s.deleteDomain)
+
+	if s.GitHubWebhook != nil {
+		mux.Handle("POST /webhooks/github", s.GitHubWebhook)
+	}
+	if s.UI != nil {
+		mux.Handle("/", s.UI)
+	}
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such endpoint")

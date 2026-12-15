@@ -23,12 +23,15 @@ import (
 	"github.com/parcelhq/parcel/internal/builder"
 	"github.com/parcelhq/parcel/internal/config"
 	"github.com/parcelhq/parcel/internal/deployer"
+	"github.com/parcelhq/parcel/internal/domains"
+	"github.com/parcelhq/parcel/internal/github"
 	"github.com/parcelhq/parcel/internal/logstream"
 	"github.com/parcelhq/parcel/internal/router"
 	"github.com/parcelhq/parcel/internal/runtime"
 	"github.com/parcelhq/parcel/internal/secrets"
 	"github.com/parcelhq/parcel/internal/store"
 	"github.com/parcelhq/parcel/internal/version"
+	"github.com/parcelhq/parcel/internal/web"
 )
 
 // appNetwork is the bridge network app and service containers share.
@@ -110,6 +113,14 @@ func run(log *slog.Logger) error {
 			return fmt.Errorf("create %s: %w", dir, err)
 		}
 	}
+	// Caddy reads static sites from here, so it's world-readable.
+	if err := os.MkdirAll(cfg.StaticDir, 0o755); err != nil {
+		return fmt.Errorf("create %s: %w", cfg.StaticDir, err)
+	}
+	publicIPs, err := domains.ParseIPs(cfg.PublicIPs)
+	if err != nil {
+		return fmt.Errorf("PARCEL_PUBLIC_IPS: %w", err)
+	}
 	// Builds interrupted by a crash leave scratch directories behind.
 	if entries, err := os.ReadDir(cfg.BuildDir()); err == nil {
 		for _, e := range entries {
@@ -159,13 +170,48 @@ func run(log *slog.Logger) error {
 		SourceDir: cfg.SourceDir(), BuildDir: cfg.BuildDir(), Network: appNetwork,
 		AppsDomain: cfg.AppsDomain, URLScheme: scheme, URLPort: urlPort,
 		APIHost: cfg.APIDomain, APIUpstream: apiUpstream,
-		Concurrency: cfg.BuildConcurrency,
+		Concurrency: cfg.BuildConcurrency, StaticDir: cfg.StaticDir, KeepArtifacts: cfg.KeepDeployments,
 	}, st, box, docker, &builder.Docker{DockerHost: cfg.DockerHost}, caddy, logs, log)
+
+	var webhook http.Handler
+	if cfg.GitHubEnabled() {
+		key, err := github.LoadPrivateKey(cfg.GitHubPrivateKeyFile)
+		if err != nil {
+			return err
+		}
+		gh := &github.Integration{
+			Client:       github.NewClient(int64(cfg.GitHubAppID), key, cfg.GitHubAPI),
+			DashboardURL: cfg.DashboardURL, Log: log,
+		}
+		dep.Fetcher, dep.Notifier = gh, gh
+		webhook = &github.WebhookHandler{Secret: cfg.GitHubWebhookSecret, Store: st, Deployer: dep, Log: log}
+		if cfg.APIDomain == "" {
+			log.Warn("GitHub App configured but PARCEL_API_DOMAIN is empty, so GitHub can't reach the webhook")
+		}
+		log.Info("GitHub App enabled", "app_id", cfg.GitHubAppID)
+	}
+
+	watcher := &domains.Watcher{
+		Store: st,
+		Verifier: &domains.Verifier{
+			Resolver: net.DefaultResolver, AppsDomain: cfg.AppsDomain, PublicIPs: publicIPs,
+		},
+		HostFor:  func(name string) string { return dep.Host(name, "") },
+		Sync:     dep.Sync,
+		Interval: 2 * time.Minute,
+		Log:      log,
+	}
 
 	workerCtx, stopWorkers := context.WithCancel(context.Background())
 	defer stopWorkers()
 	if err := dep.Start(workerCtx); err != nil {
 		return err
+	}
+	go watcher.Run(workerCtx)
+
+	ipStrings := make([]string, len(publicIPs))
+	for i, ip := range publicIPs {
+		ipStrings[i] = ip.String()
 	}
 
 	srv := &http.Server{
@@ -177,6 +223,7 @@ func run(log *slog.Logger) error {
 				"caddy":    caddy,
 			},
 			Store: st, Box: box, Deployer: dep, Logs: logs, Runtime: docker,
+			Domains: watcher, PublicIPs: ipStrings, GitHubWebhook: webhook, UI: web.Handler(),
 			SourceDir: cfg.SourceDir(), Log: log,
 		}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

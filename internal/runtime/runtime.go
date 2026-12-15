@@ -71,6 +71,8 @@ type Runtime interface {
 	RemoveContainer(ctx context.Context, id string) error
 	// ListContainers returns all containers (running or not) carrying every given label.
 	ListContainers(ctx context.Context, labels map[string]string) ([]ContainerInfo, error)
+	// RemoveImage deletes an image tag. Removing a missing image is not an error.
+	RemoveImage(ctx context.Context, ref string) error
 	// ImageExposedPorts returns the TCP ports an image declares with EXPOSE.
 	ImageExposedPorts(ctx context.Context, ref string) ([]int, error)
 	// ContainerLogs streams a container's combined stdout/stderr as text.

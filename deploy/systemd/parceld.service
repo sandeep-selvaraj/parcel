@@ -18,9 +18,10 @@ Restart=on-failure
 RestartSec=3
 TimeoutStopSec=30
 
-# State lives in /var/lib/parcel (created and chowned by systemd).
-StateDirectory=parcel
-StateDirectoryMode=0750
+# State lives in /var/lib/parcel (created and chowned by systemd); static
+# sites in /var/lib/parcel-static, which Caddy must be able to read.
+StateDirectory=parcel parcel-static
+StateDirectoryMode=0750 0755
 
 # Hardening
 NoNewPrivileges=true
@@ -33,7 +34,9 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 LockPersonality=true
-ReadWritePaths=/var/lib/parcel
+# Static sites are served by Caddy straight from disk, so they live
+# outside the private state directory.
+ReadWritePaths=/var/lib/parcel /var/lib/parcel-static
 
 [Install]
 WantedBy=multi-user.target
